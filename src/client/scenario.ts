@@ -55,6 +55,8 @@ export function createScenario(sync: () => Promise<void>, reader: CardReader) {
       q.kind === 'sprint' ||
       q.kind === 'source-attack' ||
       q.kind === 'hero-choice';
+    if (sc?.mainMission && sc.conclusion && sc.conclusion.stage !== 'conclusion')
+      next.hidden = true;
     next.textContent =
       q?.kind === 'scout'
         ? 'Rivela Scoperta 2'
@@ -76,8 +78,10 @@ export function createScenario(sync: () => Promise<void>, reader: CardReader) {
     const turnsEnded =
       sc?.pack.manifest.scope === 'original-encounter-v1' &&
       current.round?.heroes.every((h) => h.turnEnded);
-    const sourcePhases = !!sc?.pack.manifest.rounds || !!sc?.battleRound;
-    const explorer = sc?.explorations?.attempts.find((a) => a.id === sc.explorations?.active);
+    const sourcePhases = !!sc?.pack.manifest.rounds || !!sc?.battleRound || !!sc?.mainMission;
+    const explorer =
+      sc?.explorations?.attempts.find((a) => a.id === sc.explorations?.active) ||
+      sc?.mainMission?.exploring;
     const searchOwner =
       q &&
       sc?.pack.manifest.searches?.encounters.some((e) =>
@@ -242,6 +246,9 @@ export function createScenario(sync: () => Promise<void>, reader: CardReader) {
       element('#scenario-limit').textContent = sc.pack.manifest.journeyStartup?.provocationPolicy
         ? 'Il primo turno, il viaggio e le provocazioni sono disponibili. Il seguito degli incontri, gli attacchi e la prossima Ombra attendono le proprie istruzioni.'
         : 'Il primo turno e il viaggio sono disponibili. Il seguito degli incontri, le provocazioni e la prossima Ombra attendono le proprie istruzioni.';
+    if (sc?.mainMission)
+      element('#scenario-limit').textContent =
+        `Aiutate la raminga e seguite l’obiettivo. Minaccia ${sc.mainMission.threat} / ${sc.mainMission.limit} · frutti ancora da raccogliere ${sc.mainMission.remaining}. Attacchi, esplorazione, prove e Ombra seguono carte e conseguenze fino all’esito e al terzo campo. Gli altri incontri indicano gli effetti ancora in sviluppo prima di spendere azioni.`;
     refreshActions();
   }
   agreed.oninput = () => {
@@ -468,6 +475,7 @@ export function createScenario(sync: () => Promise<void>, reader: CardReader) {
         session.generation,
         content?.id,
         sc?.play,
+        sc?.mainMission,
         sc?.pack.manifest.clues ? sc.globals[sc.pack.manifest.clues.counter.name] : null,
         sc?.instances.map((i) => [i.id, i.variables, i.stopped]),
         session.round?.heroes,
@@ -476,6 +484,34 @@ export function createScenario(sync: () => Promise<void>, reader: CardReader) {
       if (sc?.play && progressKey !== nextProgress) {
         progressKey = nextProgress;
         const summary = [];
+        if (sc.mainMission) {
+          const mission = sc.mainMission;
+          summary.push(
+            text(
+              'p',
+              `Frutti ancora da raccogliere: ${mission.remaining}. ${mission.found ? 'La cura può essere tentata dopo aver rimosso la freccia e preso le provviste.' : 'Aiutate la raminga e cercate i frutti indicati dall’obiettivo.'}`,
+              'company-help',
+            ),
+          );
+          for (const token of mission.tokens)
+            summary.push(
+              text(
+                'p',
+                `${content?.heroes.find((h) => h.id === token.heroId)?.name.text ?? token.heroId} · frutti posseduti: ${token.count}. Ogni frutto del personaggio che prepara l’antidoto aggiunge 1 successo alla prova.`,
+                'company-help',
+              ),
+            );
+          if (mission.lastTest) {
+            const t = mission.lastTest;
+            summary.push(
+              text(
+                'p',
+                `${content?.heroes.find((h) => h.id === t.heroId)?.name.text ?? t.heroId} · ${STAT_LABELS[t.stat]} · ${t.successes} successi · totale conservato ${t.total ?? t.successes}.`,
+                'company-help',
+              ),
+            );
+          }
+        }
         const clues = sc.pack.manifest.clues;
         if (clues) {
           const remaining = sc.globals[clues.counter.name];

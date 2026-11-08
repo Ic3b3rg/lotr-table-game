@@ -91,7 +91,8 @@ export function createExplorationInspection(
   return {
     open(destination: string) {
       if (!session?.scenario) return;
-      const a = explorationConfirmation(session.scenario);
+      const a =
+        session.scenario.mainMission?.exploration ?? explorationConfirmation(session.scenario);
       if (!a) return;
       selected = destination;
       revision = session.revision;

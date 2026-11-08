@@ -50,7 +50,8 @@ export function createRounds(sync: () => Promise<void>) {
     );
     const cycle = !!current.physical?.cycle;
     const original = current.scenario?.pack.manifest.scope === 'original-encounter-v1';
-    const battlePhase = current.scenario?.battleRound;
+    const main = current.scenario?.mainMission;
+    const battlePhase = current.scenario?.battleRound ?? main;
     const sourcePhases =
       (original && !!current.scenario?.pack.manifest.rounds && !current.scenario.journeyStartup) ||
       !!battlePhase;
@@ -221,7 +222,7 @@ export function createRounds(sync: () => Promise<void>) {
     if (battlePhase && round?.phase === 'shadow') {
       const change = battlePhase.change;
       status.textContent = change
-        ? `Minaccia ${battlePhase.stage === 'threat' ? 'da applicare' : 'applicata'}: ${change.before} → ${change.after}. Aumento ${change.delta}: ${change.heroes} dagli eroi e ${change.tokens} dai segnalini. Limite ${battlePhase.limit}.`
+        ? `Minaccia ${battlePhase.stage === 'threat' ? 'da applicare' : 'applicata'}: ${change.before} → ${change.after}. Aumento ${change.delta}: ${change.heroes} dagli eroi, ${change.tokens} dai segnalini${main?.change ? `, ${main.change.tiles} dalle tessere visibili inesplorate` : ''}. Limite ${battlePhase.limit}.`
         : current.combat?.current
           ? 'Il gruppo nemico si attiva. Il proprietario indicato completa movimento, carte e conseguenze nel Combattimento; gli altri attendono.'
           : 'Completate l’oscurità e gli eventi nel pannello dell’avventura.';

@@ -346,3 +346,21 @@ npm test
 Avvio e browser Chromium sono verificati sul Mac di sviluppo. L'host Windows, Safari su iPhone, Chrome su Android, la scansione fisica del QR e cinque telefoni con WAN scollegata devono ancora essere provati con il gruppo: [prova LAN](https://github.com/Ic3b3rg/lotr-table-game/issues/5).
 
 Created in [T3 Code](https://t3.codes).
+
+## Missione principale della terza avventura
+
+Una nuova ricetta prospettica `source-camp-departure-A3-v2`, congelata prima
+dell’origine A2, abilita la missione principale A3: attacchi ordinari,
+esplorazione, interazioni dei quattro proprietari fissi, prove, Ombra e
+Riorganizzazione fino all’esito della fonte e al terzo accampamento. Il progresso
+mostra le risorse detenute da ciascun eroe e il prossimo attore; le scelte di
+Scoperta restano personali. La destinazione successiva è registrata come S808/id4;
+l’avvio A4 resta bloccato.
+
+Questa autorità usa lo schema 37 e il ciclo 5. Le precedenti ricette A3 conservano
+il limite del primo turno: non acquisiscono nuove azioni durante l’aggiornamento.
+Le interazioni secondarie prive del seguito completo restano bloccate prima dei
+costi. Le verifiche di gioco usano esempi inventati finiti; non certificano una
+partita originale, Unity o dispositivi fisici. Quantità originali dei benefici
+non verificate (#57), finestre speciali (#135) e limite amministrativo dei backup
+(#140) rimangono aperti. [Perimetro e verifiche](docs/testing/adventure3-main-verification.md).

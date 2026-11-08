@@ -9,9 +9,9 @@ export class RequestError extends Error {
   }
 }
 
-export async function request(path: string, body?: unknown): Promise<unknown> {
+export async function request(path: string, body?: unknown, timeoutMs = 5000): Promise<unknown> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(path, {
       ...(body === undefined

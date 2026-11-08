@@ -83,9 +83,11 @@ export function createConclusion(sync: () => Promise<void>, reader: CardReader) 
         c.stage === 'camp-preparation'
           ? 'Prepara la prossima avventura'
           : c.stage === 'camp'
-            ? sc!.pack.identity.adventureId === 2
-              ? 'Il secondo campo'
-              : 'Il primo campo'
+            ? sc!.mainMission
+              ? 'Il terzo campo'
+              : sc!.pack.identity.adventureId === 2
+                ? 'Il secondo campo'
+                : 'Il primo campo'
             : c.stage === 'conclusion'
               ? c.outcome === 'victory'
                 ? 'L’avventura è vinta'
@@ -129,11 +131,14 @@ export function createConclusion(sync: () => Promise<void>, reader: CardReader) 
           ),
         );
       rewards.append(list);
-      if (c.bonusLore) rewards.append(sourceText(sc!.pack.manifest.failure!.partyBonus.text));
+      if (c.bonusLore)
+        rewards.append(
+          sourceText(sc!.mainMission?.bonusText ?? sc!.pack.manifest.failure!.partyBonus.text),
+        );
       const camp = element('#campaign-camp');
       camp.hidden = !['camp', 'camp-preparation'].includes(c.stage);
       if (camp.hidden) return;
-      const destination = sc!.pack.manifest.failure!.next;
+      const destination = sc!.mainMission?.destination ?? sc!.pack.manifest.failure!.next;
       element('#campaign-destination').replaceChildren(
         text('strong', 'Prossima destinazione: '),
         sourceText(destination.name),

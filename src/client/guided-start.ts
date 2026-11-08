@@ -376,25 +376,29 @@ export function createGuidedStart(sync: () => Promise<void>) {
             );
             if (session.round?.heroes.every((h) => h.turnEnded)) {
               heading = 'I turni sono conclusi';
-              message = session.scenario.pack.manifest.rounds
-                ? 'Il gruppo può iniziare l’Ombra nella sezione del round. Seguite tutte le istruzioni fino alla Riorganizzazione.'
-                : 'La Fase di Ombra originale non è ancora disponibile. I progressi sono salvati; puoi consultarli o esportare un backup.';
+              message =
+                session.scenario.pack.manifest.rounds || session.scenario.mainMission
+                  ? 'Il gruppo può iniziare l’Ombra nella sezione del round. Seguite tutte le istruzioni fino alla Riorganizzazione.'
+                  : 'La Fase di Ombra originale non è ancora disponibile. I progressi sono salvati; puoi consultarli o esportare un backup.';
               target = '#scenario';
               label = 'Controlla lo stato dell’avventura';
             } else if (session.round?.activeHeroId) {
-              message = session.scenario.pack.manifest.exploration
-                ? `Apri la mappa per viaggiare nelle caselle visibili adiacenti, esplorare le tessere abilitate o usare i ${session.journey?.travel?.remaining ?? 0} movimenti residui. L’esplorazione non richiede un’altra azione; le interazioni disponibili restano indicate sui segnalini.`
-                : available
-                  ? 'Apri la mappa per viaggiare e raggiungere il segnalino disponibile. L’ispezione è gratuita; confermare l’interazione spende una sola azione.'
-                  : 'L’incontro disponibile è concluso. Puoi usare i movimenti residui o concludere il turno; i successivi incontri richiedono ancora i loro effetti.';
+              message =
+                session.scenario.pack.manifest.exploration || session.scenario.mainMission
+                  ? `Apri la mappa per viaggiare nelle caselle visibili adiacenti, esplorare le tessere abilitate o usare i ${session.journey?.travel?.remaining ?? 0} movimenti residui. L’esplorazione non richiede un’altra azione; le interazioni disponibili restano indicate sui segnalini.`
+                  : available
+                    ? 'Apri la mappa per viaggiare e raggiungere il segnalino disponibile. L’ispezione è gratuita; confermare l’interazione spende una sola azione.'
+                    : 'L’incontro disponibile è concluso. Puoi usare i movimenti residui o concludere il turno; i successivi incontri richiedono ancora i loro effetti.';
             } else {
-              message = available
-                ? 'Scegliete il prossimo turno. Il segnalino iniziale è disponibile; la Fase di Ombra originale richiede ancora i suoi effetti.'
-                : 'L’incontro disponibile è concluso. Gli eroi che devono ancora agire possono completare il turno; la Fase di Ombra originale richiede ancora i suoi effetti.';
+              message = session.scenario.mainMission
+                ? 'Concordate il prossimo turno. Aiutate la raminga, cercate i frutti e seguite l’obiettivo; al termine dei turni il gruppo risolve l’Ombra.'
+                : available
+                  ? 'Scegliete il prossimo turno. Il segnalino iniziale è disponibile; la Fase di Ombra originale richiede ancora i suoi effetti.'
+                  : 'L’incontro disponibile è concluso. Gli eroi che devono ancora agire possono completare il turno; la Fase di Ombra originale richiede ancora i suoi effetti.';
             }
           }
           if (
-            session.scenario.pack.manifest.rounds &&
+            (session.scenario.pack.manifest.rounds || session.scenario.mainMission) &&
             !q &&
             !session.physical?.cycle?.pending &&
             session.round
@@ -553,7 +557,10 @@ export function createGuidedStart(sync: () => Promise<void>) {
         label = look ? 'Apri la lettura e continua' : 'Scegli il prossimo effetto';
         topic = 'encounter';
       }
-      if (session.scenario?.journeyStartup) {
+      if (
+        session.scenario?.journeyStartup &&
+        (!session.scenario.mainMission || session.scenario.phase === 'setup')
+      ) {
         const startup = session.scenario.phase === 'setup',
           q = session.scenario.pending;
         heading = startup ? 'Allestite la terza avventura' : 'Terza avventura · Fase di Azione';
