@@ -200,6 +200,23 @@ for (const [label, edit] of [
   ['missing threshold', (c) => c.startup.pack.manifest.followup.thresholds.pop()],
   ['missing failure', (c) => delete c.startup.pack.manifest.failure],
   [
+    'antidote selector no longer reads the actual remaining resource',
+    (c) => {
+      const owner = c.startup.pack.manifest.journeyMain.owners[0];
+      const ranger = c.startup.pack.definitions.find((d) => d.source === owner.definition);
+      ranger.states.find((s) => s.index === 29).actions[0].value = { kind: 'literal', value: 0 };
+    },
+  ],
+  [
+    'antidote selector maps remaining values to different challenges',
+    (c) => {
+      const owner = c.startup.pack.manifest.journeyMain.owners[0];
+      const ranger = c.startup.pack.definitions.find((d) => d.source === owner.definition);
+      const cases = ranger.states.find((s) => s.index === 29).actions[0].cases;
+      [cases[0].event, cases[2].event] = [cases[2].event, cases[0].event];
+    },
+  ],
+  [
     'wrong next model',
     (c) => {
       c.startup.pack.manifest.failure.next.id = 5;

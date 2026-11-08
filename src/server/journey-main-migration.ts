@@ -27,7 +27,7 @@ function scenario(value: unknown): boolean {
       const task = object(value),
         adjacent = rows(task.adjacent);
       return (
-        task.kind === 'exploration' &&
+        task.kind === 'explore' &&
         (adjacent.length > 4 ||
           adjacent.some((section) => typeof section === 'number' && section > 3) ||
           (typeof task.adjacentIndex === 'number' && task.adjacentIndex > 4))

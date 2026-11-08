@@ -362,6 +362,19 @@ export function validateJourneyMainCapability(pack: ScenarioPack): void {
   }
   const at = (index: number, action = 0) =>
     ranger.states.find((s) => s.index === index)!.actions[action]!;
+  const antidoteSelector = at(29);
+  invariant(
+    antidoteSelector.op === 'switchInt' &&
+      same(antidoteSelector.value, { kind: 'variable', ref: ref(cap.bindings.remaining) }) &&
+      same(
+        antidoteSelector.cases,
+        [0, 1, 2, 3].map((value) => ({
+          equals: { kind: 'literal', value },
+          event: String(value),
+        })),
+      ),
+    'Selettore dell’antidoto diverso dalla risorsa e dai rami fonte.',
+  );
   for (const [index, binding] of [
     [3, { scope: 'local', name: 'ARROW' }],
     [4, { scope: 'local', name: 'SUPPLIES' }],
