@@ -24,7 +24,7 @@ export function assertMainInteractionAdmission(initial) {
   const camp = mainRuntime.archivedState({ ...initial, episodes: [initial.episodes[0]] });
   const valid = departureRuntime.campDepartureOffer(camp);
   assert.equal(valid.available, true, valid.reason);
-  for (const kind of ['missing-owner', 'wrong-definition']) {
+  for (const kind of ['missing-owner', 'wrong-definition', 'missing-activation']) {
     const bad = structuredClone(camp);
     const cap = bad.scenario.pack.manifest.campDeparture;
     const future = cap.continuation;
@@ -33,9 +33,10 @@ export function assertMainInteractionAdmission(initial) {
       future.fronts.interactionLook.heroes = future.fronts.interactionLook.heroes.filter(
         (h) => h.heroId !== heroId,
       );
-    else
+    else if (kind === 'wrong-definition')
       future.fronts.interactionLook.heroes.find((h) => h.heroId === heroId).definitionHash =
         '0'.repeat(64);
+    else delete future.fronts.interactionLook;
     const { fingerprint: _, ...frontBody } = future.fronts;
     future.fronts.fingerprint = hash(frontBody);
     future.frontsFingerprint = future.fronts.fingerprint;
@@ -47,7 +48,10 @@ export function assertMainInteractionAdmission(initial) {
     const before = structuredClone(bad);
     const offered = departureRuntime.campDepartureOffer(bad);
     assert.equal(offered.available, false, kind);
-    assert.match(offered.reason, /Copertura prima|Capacità prima/);
+    assert.match(
+      offered.reason,
+      /Copertura prima|Capacità prima|Policy interazione senza attivazione/,
+    );
     let entropy = 0;
     assert.throws(
       () =>
@@ -66,7 +70,7 @@ export function assertMainInteractionAdmission(initial) {
             return 'd'.repeat(64);
           },
         ),
-      /Copertura prima|Capacità prima/,
+      /Copertura prima|Capacità prima|Policy interazione senza attivazione/,
     );
     assert.equal(entropy, 0, kind + ' must reject before the A2 origin consumes entropy');
     assert.deepEqual(bad, before, kind + ' leaves the entire pre-departure state unchanged');

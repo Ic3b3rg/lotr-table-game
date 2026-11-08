@@ -351,14 +351,15 @@ function preflight(state: State, raw: unknown) {
   const journeySource = s.version === 'source-camp-departure-v1' ? s.continuation : s;
   if (journeySource !== undefined) {
     const journey = validateJourneyDepartureSource(journeySource);
-    if (journey.s.version === 'source-camp-departure-A3-v2' && journey.fronts.interactionLook) {
+    if (journey.s.version === 'source-camp-departure-A3-v2') {
       validateFrontArtifact(
         state.physical!.raw,
         journey.fronts,
         state.content!,
         journey.s.campaignSkills,
       );
-      requireInteractionCoverage(journey.fronts, state.content!, journey.s.heroIds);
+      if (journey.fronts.interactionLook)
+        requireInteractionCoverage(journey.fronts, state.content!, journey.s.heroIds);
     }
   }
   if (s.version !== 'source-camp-departure-v1') {
