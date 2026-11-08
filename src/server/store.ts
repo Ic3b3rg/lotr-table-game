@@ -2,6 +2,7 @@ import { campDepartureOffer } from '../scenario/camp-departure';
 import { combatView } from '../combat/controller';
 import { playableScenarioPrefab } from '../shared/clues';
 import { scenarioView } from '../shared/scenario';
+import { journeyMainView, journeyMainPhysicalView } from '../scenario/journey-main-view';
 import { scenarioReceiptProblem } from '../scenario/validate';
 import { explorationProblem, explorationSource } from '../shared/exploration';
 import { digest } from '../map-freeze/hash';
@@ -369,7 +370,8 @@ export function advance(state: State) {
   state.updatedAt = new Date().toISOString();
 }
 
-export function publicSession(state: State) {
+export function publicSession(state: State, actorPlayerId: string | null = null) {
+  const main = journeyMainView(state, actorPlayerId);
   const projection =
     state.mapGeneration?.status === 'frozen' ? state.mapGeneration.projection : null;
   const physical = physicalView(
@@ -377,8 +379,9 @@ export function publicSession(state: State) {
     state.scenario?.pack.manifest.scope === 'original-encounter-v1' ||
       !!state.scenario?.pack.manifest.battleStartup?.battleRounds,
     !!state.scenario?.conclusion?.campaign,
-    !!state.scenario?.pack.manifest.battleStartup?.battleRounds,
+    !!state.scenario?.pack.manifest.battleStartup?.battleRounds || !!main,
   );
+  if (main) journeyMainPhysicalView(physical, state, actorPlayerId);
   const nextShadow = sourceShadowAvailability(state);
   if (physical && nextShadow) physical.nextShadow = nextShadow;
   return {
@@ -400,14 +403,16 @@ export function publicSession(state: State) {
     ),
     scout: state.scout,
     round: state.round,
-    journey: state.journey,
+    journey: main ? main.journey : state.journey,
     group: state.group,
-    mapGeneration: state.mapGeneration,
-    scenario: scenarioView(state.scenario),
+    mapGeneration: main ? null : state.mapGeneration,
+    scenario: main?.scenario ?? scenarioView(state.scenario),
     ...(state.combat ? { combat: combatView(state) } : {}),
     encounterFingerprints: Object.fromEntries(
       (state.scenario?.instances ?? [])
-        .filter((i) => playableScenarioPrefab(state.scenario!.pack, i.prefab!))
+        .filter(
+          (i) => (!main || i.visible) && playableScenarioPrefab(state.scenario!.pack, i.prefab!),
+        )
         .map((i) => [i.id, digest(i)]),
     ),
     explorationFingerprints: Object.fromEntries(

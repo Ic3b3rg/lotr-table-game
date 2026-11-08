@@ -37,6 +37,7 @@ import {
 import { DeploymentSourceSchema, DeploymentStateSchema } from './deployment';
 import { NegatedSufferingSchema } from './negated-suffering';
 import { ThreatContinuationsSchema, ThreatCauseSchema } from './threat-continuations';
+import { JourneyMainCapabilitySchema, JourneyMainStateSchema } from './journey-main';
 
 export const SourceTextSchema = z
   .array(
@@ -628,6 +629,7 @@ export const ScenarioPackSchema = z.strictObject({
     .optional(),
   manifest: z.strictObject({
     journeyStartup: JourneyStartupCapabilitySchema.optional(),
+    journeyMain: JourneyMainCapabilitySchema.optional(),
     campDeparture: DepartureCapabilitySchema.optional(),
     battleStartup: CampDepartureCapabilitySchema.optional(),
     startupPreparation: z
@@ -744,7 +746,7 @@ export const ScenarioPackSchema = z.strictObject({
       'synthetic-physical-p1',
       'original-encounter-v1',
     ]),
-    playablePrefabs: z.array(SourceSchema).max(1).optional(),
+    playablePrefabs: z.array(SourceSchema).max(500).optional(),
     exploration: z
       .strictObject({
         version: z.literal('source-exploration-v1'),
@@ -956,6 +958,7 @@ const SprintExplorationAttemptSchema = TurnExplorationAttemptSchema.extend({
   sprintOrigin: z.strictObject({ version: z.literal('source-sprint-v1'), attemptId: z.uuid() }),
 });
 export const ScenarioSchema = z.strictObject({
+  journeyMain: JourneyMainStateSchema.optional(),
   journeyStartup: JourneyStartupStateSchema.optional(),
   battle: BattleStartupStateSchema.optional(),
   firstCombat: FirstCombatStateSchema.optional(),
@@ -965,6 +968,7 @@ export const ScenarioSchema = z.strictObject({
         'source-adventure-failure-v1',
         'source-lair-victory-v1',
         'source-battle-victory-v1',
+        'source-journey-main-A3-v1',
       ]),
       id: z.uuid(),
       outcome: z.enum(['failure', 'victory']),
@@ -1174,8 +1178,8 @@ export const ScenarioSchema = z.strictObject({
           spaceIndex: z.int().nonnegative(),
           stage: z.enum(['intro', 'pre', 'revealed', 'next', 'adjacent', 'outro', 'done']),
           waiting: z.string().max(200).nullable(),
-          adjacent: z.array(z.int().min(0).max(3)).max(4).optional(),
-          adjacentIndex: z.int().nonnegative().max(4).optional(),
+          adjacent: z.array(z.int().min(0).max(6)).max(7).optional(),
+          adjacentIndex: z.int().nonnegative().max(7).optional(),
         }),
         z.strictObject({
           ...taskBase,
@@ -1269,6 +1273,98 @@ const publicExplorations = ScenarioSchema.shape.explorations.unwrap();
 export const ScenarioViewSchema = ScenarioSchema.extend({
   campContinuation: z.boolean().optional(),
   journeyStartup: JourneyStartupStateSchema.pick({ version: true, stage: true }).optional(),
+  mainMission: z
+    .strictObject({
+      remaining: z.int().min(0).max(3),
+      found: z.boolean(),
+      tokens: JourneyMainStateSchema.shape.tokens,
+      round: z.int().positive(),
+      threat: z.int(),
+      limit: z.literal(68),
+      stage: z.string().max(30).nullable(),
+      threshold: z.int().nullable(),
+      darkness: z.boolean(),
+      exploring: z.boolean(),
+      change: z
+        .strictObject({
+          before: z.int(),
+          after: z.int(),
+          delta: z.int(),
+          heroes: z.int(),
+          tokens: z.int(),
+          tiles: z.int(),
+        })
+        .nullable(),
+      lastTest: z
+        .strictObject({
+          heroId: ContentIdSchema,
+          stat: StatSchema,
+          successes: z.int().nonnegative(),
+          total: z.int().nullable(),
+        })
+        .nullable(),
+      entries: z
+        .array(
+          z.strictObject({
+            instanceId: z.string().max(200),
+            action: z.union([
+              z.strictObject({
+                op: z.literal('confirm'),
+                text: SourceTextSchema,
+                label: SourceTextSchema,
+                cancelLabel: SourceTextSchema,
+              }),
+              z.strictObject({
+                op: z.literal('choice'),
+                text: SourceTextSchema,
+                options: z
+                  .array(
+                    z.strictObject({
+                      event: z.string().max(100),
+                      label: SourceTextSchema,
+                      cost: z.literal('interact'),
+                    }),
+                  )
+                  .max(10),
+              }),
+            ]),
+          }),
+        )
+        .max(500),
+      exploration: z.strictObject({
+        text: SourceTextSchema,
+        label: SourceTextSchema,
+        cancelLabel: SourceTextSchema,
+      }),
+      unexplored: z.array(z.string().max(100)).max(200),
+      groups: z
+        .array(
+          z.strictObject({
+            groupId: z.string().max(350),
+            name: z.string().max(1000),
+            bonuses: z
+              .array(
+                z.strictObject({ name: z.string().max(1000), description: z.string().max(16384) }),
+              )
+              .max(10),
+          }),
+        )
+        .max(100),
+      markers: z
+        .array(
+          z.strictObject({
+            id: z.string().max(350),
+            kind: z.enum(['enemy', 'exploration']),
+            label: z.string().max(1000),
+            x: z.number(),
+            y: z.number(),
+          }),
+        )
+        .max(300),
+      destination: AdventureFailureCapabilitySchema.shape.next.nullable(),
+      bonusText: SourceTextSchema.nullable(),
+    })
+    .optional(),
   battleRound: z
     .strictObject({
       enabled: z.literal(true),
@@ -1477,7 +1573,10 @@ export function scenarioView(sc: Scenario | null): ScenarioView | null {
   }
   const { enemies, explorations, conclusion, journeyStartup, ...visible } = sc;
   const publicPack = structuredClone(sc.pack);
-  if (publicPack.manifest.campDeparture?.version === 'source-camp-departure-A3-v1')
+  if (
+    publicPack.manifest.campDeparture &&
+    publicPack.manifest.campDeparture.version !== 'source-camp-departure-v1'
+  )
     delete publicPack.manifest.campDeparture;
   else if (publicPack.manifest.campDeparture) delete publicPack.manifest.campDeparture.continuation;
   if (publicPack.manifest.battleStartup) delete publicPack.manifest.battleStartup.continuation;

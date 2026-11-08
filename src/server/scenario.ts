@@ -1,4 +1,6 @@
 import { answerBattleStartup } from '../scenario/battle-startup';
+import { journeyMain } from '../scenario/journey-main';
+import { initialSourceCycle } from '../shared/physical-cycle';
 import { validateCampPreparationCatalog } from '../scenario/camp-preparation-capability';
 import { validateCampItemsCatalog } from '../scenario/camp-items-capability';
 import { validateItemStartup } from '../scenario/item-capability';
@@ -166,7 +168,11 @@ export function applyScenario(
       parsed.pack.manifest.campDeparture?.version === 'source-camp-departure-v1' &&
       parsed.pack.manifest.campDeparture.continuation !== undefined
     )
-      state.schemaVersion = 36;
+      state.schemaVersion =
+        (parsed.pack.manifest.campDeparture.continuation as { version?: unknown }).version ===
+        'source-camp-departure-A3-v2'
+          ? 37
+          : 36;
     beginScenario(state, parsed, physical);
   } else if (state.scenario?.battle && state.scenario.phase === 'setup')
     answerBattleStartup(state, playerId, command);
@@ -210,7 +216,7 @@ export function allowScenarioPlay(state: State, command: Command) {
       'L’avventura è conclusa. Proseguite insieme verso il campo; turni, esplorazioni e attacchi sono terminati.',
     );
   }
-  if (sc.journeyStartup) {
+  if (sc.journeyStartup && !journeyMain(state)) {
     if (command.type === 'SCENARIO_INPUT' && sc.pending) return;
     if (command.type === 'CYCLE_INPUT' && state.physical?.cycle?.pending) return;
     if (command.type === 'COMBAT_INPUT' && state.combat?.operation) return;
@@ -224,7 +230,9 @@ export function allowScenarioPlay(state: State, command: Command) {
       throw new ApiError(409, 'SCENARIO_PENDING', 'Completa l’allestimento prima del turno.');
   }
   const original =
-    sc.pack.manifest.scope === 'original-encounter-v1' && state.physical?.cycle?.version === 2;
+    sc.pack.manifest.scope === 'original-encounter-v1' &&
+    state.physical?.cycle &&
+    (initialSourceCycle(state.physical.cycle) || !!journeyMain(state));
   if (sc.battle) {
     if (command.type === 'SCENARIO_INPUT' && sc.pending) return;
     if (sc.phase === 'action' && sc.pack.manifest.battleStartup?.combat) {

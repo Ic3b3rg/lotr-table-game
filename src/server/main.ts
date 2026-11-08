@@ -54,7 +54,7 @@ const server = createServer(async (req, res) => {
   headers(res);
   try {
     const host = req.headers.host ?? '';
-    const session = publicSession(store.read());
+    const session = publicSession(store.read(), identity(req, store)?.id ?? null);
     const lanAddresses = addresses(port, session.id, config.bind);
     const servedHosts =
       config.bind === '0.0.0.0'
@@ -159,7 +159,7 @@ const server = createServer(async (req, res) => {
       const body = await input(req, JoinSchema);
       const player = joinPlayer(store, body);
       setIdentity(res, store, player);
-      return json(res, { player, session: publicSession(store.read()) }, 201);
+      return json(res, { player, session: publicSession(store.read(), player.id) }, 201);
     }
     if (req.method === 'POST' && url.pathname === '/api/recover') {
       const body = await input(req, RecoverSchema);
@@ -175,7 +175,7 @@ const server = createServer(async (req, res) => {
       const receipt = performCommand(store, player.id, command);
       if (command.type === 'GENERATE_ADVENTURE_MAP' || command.type === 'RESUME_ADVENTURE_MAP')
         store.generator.activate();
-      return json(res, { receipt, session: publicSession(store.read()) });
+      return json(res, { receipt, session: publicSession(store.read(), player.id) });
     }
     if (req.method === 'GET' && url.pathname === '/api/backups') {
       if (!canManageBackups())

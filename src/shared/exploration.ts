@@ -14,6 +14,7 @@ function processingCloses(
   event: string,
   clues = false,
   deployment = false,
+  main = false,
 ): boolean {
   if (d.deferredHandlers[event]) return false;
   if (d.handlers[event] === undefined) return true;
@@ -47,13 +48,20 @@ function processingCloses(
             closed = false;
             break;
           }
-        } else if (clues && (a.op === 'switchInt' || a.op === 'isExplored')) {
+        } else if (
+          clues &&
+          (a.op === 'switchInt' || a.op === 'isExplored' || (main && a.op === 'compareInt'))
+        ) {
           const events =
-            a.op === 'switchInt' ? a.cases.map((c) => c.event) : [a.trueEvent, a.falseEvent];
+            a.op === 'switchInt'
+              ? a.cases.map((c) => c.event)
+              : a.op === 'compareInt'
+                ? [a.equalEvent, a.lessEvent, a.greaterEvent]
+                : [a.trueEvent, a.falseEvent];
           const next = s.transitions.FINISHED ?? d.handlers.FINISHED;
           closed =
             events.every(follow) &&
-            (a.op === 'isExplored' || (next === undefined ? released : visit(next, released)));
+            (a.op !== 'switchInt' || (next === undefined ? released : visit(next, released)));
           active.delete(key);
           memo.set(key, closed);
           return closed;
@@ -104,7 +112,8 @@ export function explorationProblem(
   tileSource: string,
 ): string | null {
   const capability = sc.pack.manifest.exploration;
-  const clues = !!sc.pack.manifest.clues,
+  const clues = !!sc.pack.manifest.clues || !!sc.pack.manifest.journeyMain,
+    main = !!sc.pack.manifest.journeyMain,
     deployment = !!sc.pack.manifest.followup;
   if (!capability?.tiles.some((t) => t.source === tileSource))
     return 'Questa tessera richiede effetti di esplorazione ancora in sviluppo.';
@@ -115,13 +124,13 @@ export function explorationProblem(
     const d = sc.pack.definitions.find((d) => d.source === prefab?.fsmSource);
     if (
       !d ||
-      !processingCloses(d, 'PRE_REVEAL', clues, deployment) ||
-      !processingCloses(d, 'REVEALED', clues, deployment)
+      !processingCloses(d, 'PRE_REVEAL', clues, deployment, main) ||
+      !processingCloses(d, 'REVEALED', clues, deployment, main)
     )
       return 'La rivelazione di un segnalino di questa tessera richiede effetti ancora in sviluppo.';
   }
   const principal = sc.pack.definitions.find((d) => d.source === sc.pack.principal)!;
-  if (!processingCloses(principal, capability.adjacent.event, clues, deployment))
+  if (!processingCloses(principal, capability.adjacent.event, clues, deployment, main))
     return 'Gli effetti di una sezione adiacente richiedono capacità ancora in sviluppo.';
   return null;
 }

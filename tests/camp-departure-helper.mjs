@@ -84,6 +84,7 @@ export async function readyDeparture(
     LOTR_SCENARIO_PACK: scenarioPath,
     LOTR_PHYSICAL_PACK: join(directory, 'host', 'physical-content.json'),
   });
+  t.after(() => t.diagnostic?.(host.diagnostics()));
   t.after(() => host.stop());
   const actors = [];
   for (const name of ['Ada inventata', 'Bruno inventato', 'Carla inventata'])

@@ -18,7 +18,11 @@ export async function startHost(extraEnv = {}, { startupTimeoutMs = 8000 } = {})
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  let diagnostics = '';
+  let diagnostics = '',
+    stdout = '';
+  child.stdout.on('data', (chunk) => {
+    stdout += chunk;
+  });
   child.stderr.on('data', (chunk) => {
     diagnostics += chunk;
   });
@@ -40,6 +44,28 @@ export async function startHost(extraEnv = {}, { startupTimeoutMs = 8000 } = {})
     });
   });
   return {
+    processProof: () => ({
+      argv: [process.execPath, 'dist/host.mjs'],
+      cwd: process.cwd(),
+      environment: {
+        ...process.env,
+        LOTR_BIND: '127.0.0.1',
+        LOTR_PORT: '0',
+        LOTR_DATA_DIR: dataDir,
+        ...extraEnv,
+      },
+      stdin: '',
+      stdout,
+      stderr: diagnostics,
+      pid: child.pid,
+      exitCode: child.exitCode,
+      signalCode: child.signalCode,
+    }),
+    processStatus: () => ({
+      pid: child.pid,
+      exitCode: child.exitCode,
+      signalCode: child.signalCode,
+    }),
     diagnostics: () => diagnostics,
     url,
     dataDir,

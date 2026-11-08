@@ -66,11 +66,32 @@ const CompilationSchema = z.strictObject({
   liveGroupsCertificate: z.strictObject({ instructionHash: HashSchema }).optional(),
   campDepartureCertificate: z.strictObject({ instructionHash: HashSchema }).optional(),
   startupPreparationCertificate: z.strictObject({ instructionHash: HashSchema }).optional(),
+  journeyMainCertificate: z.strictObject({ instructionHash: HashSchema }).optional(),
 });
 /** Compiles an audited source subset. Uncompiled edges are explicit capability boundaries. */
 function compileEvidence(raw: unknown) {
   const input = CompilationSchema.parse(raw),
     { pack, certificates } = input;
+  invariant(
+    pack.manifest.journeyMain
+      ? input.journeyMainCertificate?.instructionHash === digest(pack.manifest.journeyMain)
+      : !input.journeyMainCertificate,
+    'Missione principale viaggio3 senza certificato completo.',
+  );
+  for (const owner of pack.manifest.journeyMain?.owners ?? []) {
+    const c = certificates.find((c) => c.source === owner.definition);
+    const d = pack.definitions.find((d) => d.source === owner.definition);
+    invariant(
+      c &&
+        d &&
+        c.objectHash === owner.objectHash &&
+        c.lifecycleHash === owner.lifecycleHash &&
+        digest(c) === owner.certificateHash &&
+        c.states.length === d.states.length &&
+        !c.deferredEdges.length,
+      'Certificato intero del proprietario principale viaggio3 incompleto.',
+    );
+  }
   invariant(
     pack.manifest.campDeparture
       ? input.campDepartureCertificate?.instructionHash === digest(pack.manifest.campDeparture)

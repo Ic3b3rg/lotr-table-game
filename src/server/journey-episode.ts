@@ -33,9 +33,9 @@ export function activateJourneyEpisode(
   deckSource: CampDeckArtifact['source'],
 ) {
   invariant(
-    state.schemaVersion === 36 &&
+    state.schemaVersion === (cap.version === 'source-camp-departure-A3-v2' ? 37 : 36) &&
       state.episodes?.length === 1 &&
-      state.physical?.cycle?.version === 4,
+      state.physical?.cycle?.version === (cap.version === 'source-camp-departure-A3-v2' ? 5 : 4),
     'Viaggio3 senza i due prefissi prospettici.',
   );
   const checked = validateJourneyDepartureSource(cap),
@@ -251,7 +251,7 @@ export function activateJourneyEpisode(
   round.id = cycleUUID({ scenario: id, round: 1 });
   state.physical!.version = 3;
   state.physical!.cycle = {
-    version: 4,
+    version: cap.version === 'source-camp-departure-A3-v2' ? 5 : 4,
     seed: {
       departure: boundary,
       revision: state.revision + 1,

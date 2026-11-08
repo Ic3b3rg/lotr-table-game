@@ -1,4 +1,5 @@
 import { battleLogicGroup } from './battle-phase-runtime';
+import { journeyMain } from './journey-main';
 import type { State } from '../server/state';
 import { ApiError } from '../server/errors';
 import { invariant } from '../map-freeze/validate';
@@ -10,7 +11,11 @@ import { validatePhysicalProgram } from '../physical-resolution/program';
 import { validatePhysical } from '../physical-resolution/runtime';
 import { livingEnemyGroups } from './deployment';
 import { combatArtifact, startSourceActivation, advanceCombat } from '../combat/controller';
-import { preflightCombatOperation } from '../combat/preflight';
+import {
+  preflightCombatOperation,
+  combatStockDemand,
+  mainCombatStockProblems,
+} from '../combat/preflight';
 import { activeCompany, activationTargets } from '../combat/movement';
 import { effectiveGroup, reachableBoonKinds } from '../combat/group';
 import { beginHeroFailure, beginThreatFailure, validateFailureParty } from './conclusion';
@@ -71,7 +76,12 @@ function threat(state: State) {
 function threatBoundary(state: State, after: number) {
   const data = source(state),
     sc = state.scenario!;
-  if (after >= data.threat.limit && !sc.pack.manifest.threatContinuations && !battlePhase(state))
+  if (
+    after >= data.threat.limit &&
+    !sc.pack.manifest.threatContinuations &&
+    !battlePhase(state) &&
+    !journeyMain(state)
+  )
     fail(
       'La minaccia raggiungerebbe la perdita dell’avventura, il cui seguito non è ancora disponibile. Nessun tick o aumento è stato applicato.',
     );
@@ -98,16 +108,19 @@ export function preflightSourceShadow(state: State, entropy?: string) {
   }
   if (
     integer(state, data.bindings.threat) >= data.threat.limit &&
-    (state.scenario!.pack.manifest.threatContinuations || battlePhase(state))
+    (state.scenario!.pack.manifest.threatContinuations || battlePhase(state) || journeyMain(state))
   ) {
     validateFailureParty(state);
     return;
   }
   const battle = battlePhase(state);
-  if (battle) {
+  const main = journeyMain(state);
+  if (battle || main) {
     const kinds = [
       ...new Set(
-        battle.cap.combat.source.additions.flatMap((a) =>
+        (
+          battle?.cap.combat.source ?? state.scenario!.pack.manifest.combat!.source
+        ).additions.flatMap((a) =>
           a.effect.op === 'gain-boon'
             ? a.effect.boon
               ? [a.effect.boon]
@@ -290,6 +303,7 @@ function preflightActivations(state: State) {
       'Questo terreno richiede effetti di attivazione ulteriori. Nessun effetto dell’Ombra è stato applicato.',
     );
   const work = structuredClone(state);
+  const stockGroups = [];
   for (const g of livingEnemyGroups(work)) {
     if (g.logic && !(firstCombatRefreshReady(work, g) || battleLogicGroup(work, g)))
       fail(
@@ -309,6 +323,7 @@ function preflightActivations(state: State) {
       g.exhausted = true;
       continue;
     }
+    stockGroups.push(g);
     for (const h of activeCompany(work)) {
       const missing = preflightCombatOperation(work, a, g, h.heroId, 'activation');
       if (missing.length)
@@ -319,6 +334,22 @@ function preflightActivations(state: State) {
         );
     }
     g.exhausted = true;
+  }
+  if (journeyMain(state)) {
+    const ready = livingEnemyGroups(state).filter((g) => g.placed && !g.exhausted);
+    const forcedMoves = ready.some((g) =>
+      effectiveGroup(a, g).model.instructions.some(
+        (i) => i.addition?.effect.op === 'move-pair-toward-threat',
+      ),
+    );
+    const demand = combatStockDemand(a, forcedMoves ? ready : stockGroups);
+    demand.fear +=
+      (forcedMoves ? activeCompany(state).length : sourceDarknessHeroes(state).length) *
+      source(state).darkness.amount;
+    if (mainCombatStockProblems(state, demand).length)
+      fail(
+        'La fase può richiedere più carte Danno o Paura di quelle rimaste nei mazzi. Nessuna istruzione, carta, casualità o minaccia è stata applicata.',
+      );
   }
   if (state.physical?.boons) {
     const groups = livingEnemyGroups(state).filter((g) => g.placed && !g.exhausted);
@@ -375,7 +406,11 @@ export function sourceShadowAvailability(state: State) {
   )
     return undefined;
   try {
-    if (state.scenario.pack.manifest.threatContinuations || battlePhase(state))
+    if (
+      state.scenario.pack.manifest.threatContinuations ||
+      battlePhase(state) ||
+      journeyMain(state)
+    )
       preflightSourceShadow(state);
     else preflightActivations(state);
     return { enabled: true, reason: null };
@@ -498,7 +533,7 @@ export function advanceSourceShadow(state: State): boolean {
       .sort((a, b) => a.threshold - b.threshold)[0];
     if (!next) {
       if (
-        (sc.pack.manifest.threatContinuations || battlePhase(state)) &&
+        (sc.pack.manifest.threatContinuations || battlePhase(state) || journeyMain(state)) &&
         integer(state, sc.pack.manifest.rounds!.bindings.threat) >=
           sc.pack.manifest.rounds!.threat.limit
       ) {
@@ -560,7 +595,7 @@ export function applySourceThreat(state: State, requestId?: string) {
     frame = sc.rounds!.frames.find((f) => f.id === sc.rounds!.active)!;
   invariant(frame?.stage === 'threat' && frame.threat, 'Minaccia senza richiesta corrente.');
   threatBoundary(state, frame.threat.after);
-  if (sc.pack.manifest.threatContinuations || battlePhase(state)) {
+  if (sc.pack.manifest.threatContinuations || battlePhase(state) || journeyMain(state)) {
     invariant(requestId, 'Aumento senza comando fonte.');
     frame.threatRequestId = requestId;
   }
