@@ -252,6 +252,9 @@ export function activateJourneyEpisode(
   state.physical!.version = 3;
   state.physical!.cycle = {
     version: cap.version === 'source-camp-departure-A3-v2' ? 5 : 4,
+    ...(cap.version === 'source-camp-departure-A3-v2' && fronts.interactionLook
+      ? { interactionLookRules: fronts.interactionLook.version }
+      : {}),
     seed: {
       departure: boundary,
       revision: state.revision + 1,

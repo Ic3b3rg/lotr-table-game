@@ -44,6 +44,13 @@ export function validateJourneyDepartureSource(raw: unknown) {
     'Closure viaggio3, compagnia o modello non corrispondenti.',
   );
   validateStartupPreparationMaterials(pack, s.catalogHash, fronts);
+  if (main && fronts.interactionLook)
+    invariant(
+      s.heroIds.every((heroId) =>
+        fronts.interactionLook!.heroes.some((entry) => entry.heroId === heroId),
+      ),
+      'Copertura prima di interagire incompleta per la compagnia principale.',
+    );
   invariant(
     s.frontsFingerprint === fronts.fingerprint &&
       s.preparationHash === digest(s.camp.preparation) &&

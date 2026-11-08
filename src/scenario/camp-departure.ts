@@ -14,6 +14,7 @@ import { verifyBattleMapArtifact } from '../battle-map';
 import { verifyCombatClosure } from '../combat/compiler';
 import { compileSourceDeployment } from '../combat/deployment-compiler';
 import { FrontArtifactSchema, validateFrontArtifact } from '../physical-resolution/front-program';
+import { requireInteractionCoverage } from '../physical-resolution/interaction-look';
 import { digest } from '../map-freeze/hash';
 import { invariant } from '../map-freeze/validate';
 import { boundPhysicalInput } from '../physical-content/validation';
@@ -347,6 +348,19 @@ function preflight(state: State, raw: unknown) {
       'Il messaggio EN dopo sconfitta richiede un proprietario per eroe; contesto multihero non attestato.',
     );
   validateFrontArtifact(state.physical!.raw, fronts, state.content!, s.campaignSkills);
+  const journeySource = s.version === 'source-camp-departure-v1' ? s.continuation : s;
+  if (journeySource !== undefined) {
+    const journey = validateJourneyDepartureSource(journeySource);
+    if (journey.s.version === 'source-camp-departure-A3-v2' && journey.fronts.interactionLook) {
+      validateFrontArtifact(
+        state.physical!.raw,
+        journey.fronts,
+        state.content!,
+        journey.s.campaignSkills,
+      );
+      requireInteractionCoverage(journey.fronts, state.content!, journey.s.heroIds);
+    }
+  }
   if (s.version !== 'source-camp-departure-v1') {
     const checked = validateJourneyDepartureSource(s),
       cap = checked.startup.pack.manifest.journeyStartup!;

@@ -34,6 +34,7 @@ const code = buildSync({
 export {journeyMain,mainInformation} from './src/scenario/journey-main'; export {StateSchema,parseState} from './src/server/state';
 export {journeyMainView} from './src/scenario/journey-main-view';
 export {SessionSchema} from './src/shared/protocol';
+export {archivedState} from './src/server/episode-state';
 export {combatStockDemand,mainCombatStockProblems} from './src/combat/preflight';
 export {preflightSourceShadow} from './src/scenario/round-source';
 export {combatArtifact} from './src/combat/controller';
