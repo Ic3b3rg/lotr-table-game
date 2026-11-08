@@ -5,7 +5,7 @@ import { invariant } from '../map-freeze/validate';
 /** The single runtime accessor. Historical first-turn-only A3 has no main authority. */
 export function journeyMain(state: State) {
   const sc = state.scenario;
-  const cap = sc?.pack.manifest.journeyMain;
+  const cap = sc?.pack?.manifest?.journeyMain;
   const data = sc?.journeyMain;
   if (!cap && !data) return undefined;
   invariant(

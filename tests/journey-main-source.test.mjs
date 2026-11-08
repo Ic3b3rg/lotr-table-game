@@ -5,6 +5,21 @@ import { runtime } from './adventure3-startup-runtime.mjs';
 import { mainAuthority } from './journey-main-helper.mjs';
 import { hash } from './fixtures/map-freeze.mjs';
 
+test('main accessor preserves narrow historical preflight contexts and rejects partial main authority', async () => {
+  const { mainRuntime } = await import('./journey-main-helper.mjs');
+  assert.equal(mainRuntime.journeyMain({ scenario: {} }), undefined);
+  assert.throws(() =>
+    mainRuntime.journeyMain({
+      scenario: { journeyMain: { version: 'source-journey-main-A3-v1' } },
+    }),
+  );
+  assert.throws(() =>
+    mainRuntime.journeyMain({
+      scenario: { pack: { manifest: { journeyMain: { version: 'source-journey-main-A3-v1' } } } },
+    }),
+  );
+});
+
 test('mandatory selectable initialization supports source flags and stored localization keys', async () => {
   const c = (await mainAuthority()).continuation;
   const d = c.startup.pack.definitions[0];

@@ -364,3 +364,8 @@ costi. Le verifiche di gioco usano esempi inventati finiti; non certificano una
 partita originale, Unity o dispositivi fisici. Quantità originali dei benefici
 non verificate (#57), finestre speciali (#135) e limite amministrativo dei backup
 (#140) rimangono aperti. [Perimetro e verifiche](docs/testing/adventure3-main-verification.md).
+
+La verifica finale del Task 1 è bloccata: due storie finite raggiungono una
+riserva Danno insufficiente quando tutti i turni sono già terminati. Il controllo
+ferma l’Ombra senza modifiche, ma la storia non può avanzare. Il caso resta da
+risolvere prima dell’integrazione; il resoconto conserva il risultato completo.

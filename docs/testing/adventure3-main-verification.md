@@ -53,3 +53,14 @@ tracked/dist sets are recorded separately. The noncircular private manifest and
 report retain the frozen HEAD, literal test footer, actual npm/driver/exec exits,
 before/after/current pins, failures and any coverage or input-recording gaps.
 Ordinary requests remain bounded at 4 MiB and restores at 16 MiB.
+
+Task 1 is blocked at the final gate. The sole frozen canonical at `15f92a0`
+reported 1221 passes and 5 failures out of 1226 tests. A narrow post-canonical
+accessor fix preserves historical preflight contexts that omit a scenario pack;
+all 51 owning focused checks pass. The other two failures reach the finite stock
+gate during main play. A bounded replay from the retained failed history reaches
+round 6 with every turn ended, a Shadow damage bound of 17 and only 13 damage
+cards left. The phase is refused without mutation, but the history cannot
+advance. Admission/continuation for that case remains unresolved. Quantities,
+guards, assertions and pools were retained; there was no second full suite run.
+The private report distinguishes the canonical HEAD from the later narrow fix.
