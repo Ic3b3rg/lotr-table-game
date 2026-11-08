@@ -11,6 +11,20 @@ const same = (a: unknown, b: unknown) => digest(a) === digest(b);
 const ref = (name: string): VariableRef => ({ scope: 'global', name });
 const operations = (d: ScenarioDefinition) => d.states.flatMap((s) => s.actions);
 
+function finishedPath(d: ScenarioDefinition, start: number | undefined) {
+  const path: ScenarioDefinition['states'] = [];
+  const seen = new Set<number>();
+  while (start !== undefined) {
+    invariant(!seen.has(start), 'Ritorno principale ciclico.');
+    seen.add(start);
+    const state = d.states.find((s) => s.index === start);
+    invariant(state, 'Ramo principale senza destinazione.');
+    path.push(state);
+    start = state.transitions.FINISHED;
+  }
+  return path;
+}
+
 /** A static closure proof, not an executor. Every possible required branch must settle. */
 function closes(d: ScenarioDefinition, start: number, requiredRelease: boolean) {
   const active = new Set<string>();
@@ -178,6 +192,91 @@ export function validateJourneyMainCapability(pack: ScenarioPack): void {
       flagState?.actions.includes(foundWrites[0]!),
     'Obiettivo principale non aggiornato al primo frutto.',
   );
+  for (const [n, branch] of switchAction.cases.entries()) {
+    const actions = finishedPath(principal, switchState!.transitions[branch.event]).flatMap(
+      (s) => s.actions,
+    );
+    invariant(
+      actions.map((a) => a.op).join(',') ===
+        [
+          'message,release',
+          'message,release',
+          'set,message,message,objective,multiplyInt,spawnRandom,release',
+          'release',
+        ][n] &&
+        (n !== 2 || actions.some((a) => a.op === 'objective' && a.id === 1)) &&
+        (n !== 2 || actions.some((a) => a.op === 'spawnRandom' && same(a.sections, [0]))),
+      'Ramo della raccolta principale diverso dalla fonte.',
+    );
+  }
+  const adjacent = principal.states.find(
+    (s) => s.index === principal.handlers[exploration.adjacent.event],
+  );
+  const adjacentSwitch = adjacent?.actions[0],
+    adjacentFinish = adjacent?.actions[1];
+  invariant(
+    adjacent?.actions.length === 2 &&
+      adjacentSwitch?.op === 'switchInt' &&
+      same(adjacentSwitch.value, { kind: 'variable', ref: exploration.adjacent.variable }) &&
+      adjacentSwitch.cases.length === 5 &&
+      adjacentFinish?.op === 'send' &&
+      adjacentFinish.definition === principal.source &&
+      adjacentFinish.event === 'FINISHED',
+    'Dispatch delle sezioni adiacenti diverso dalla fonte.',
+  );
+  const returns = (start: number | undefined, spawn: boolean) => {
+    const actions = finishedPath(principal, start).flatMap((s) => s.actions);
+    return (
+      actions.map((a) => a.op).join(',') ===
+        (spawn ? 'multiplyInt,spawnRandom,release' : 'release') &&
+      (!spawn || actions.some((a) => a.op === 'spawnRandom' && same(a.sections, [1])))
+    );
+  };
+  invariant(
+    returns(adjacent.transitions.FINISHED, false),
+    'Dispatch adiacente senza rilascio fonte.',
+  );
+  for (const [n, branch] of adjacentSwitch.cases.entries()) {
+    const section = n + 2,
+      value = branch.equals;
+    invariant(
+      value.kind === 'variable' &&
+        value.ref.scope === 'local' &&
+        principal.variables.some(
+          (v) => v.name === value.ref.name && v.type === 'int' && v.value === section,
+        ),
+      'Selettore iniziale della sezione adiacente diverso dalla fonte.',
+    );
+    const reveal = principal.states.find((s) => s.index === adjacent.transitions[branch.event]);
+    invariant(
+      reveal?.actions.length === 2 &&
+        reveal.actions[0]?.op === 'section' &&
+        reveal.actions[0].sectionId === section &&
+        reveal.actions[1]?.op === 'set' &&
+        same(reveal.actions[1].target, value.ref) &&
+        reveal.actions[1].value === -1,
+      'Rivelazione principale ripetibile o riassegnata.',
+    );
+    if (section !== 6) {
+      invariant(
+        returns(reveal.transitions.FINISHED, section === 2),
+        'Seguito della sezione adiacente diverso dalla fonte.',
+      );
+    } else {
+      const test = principal.states.find((s) => s.index === reveal.transitions.FINISHED);
+      const comparison = test?.actions[0];
+      invariant(
+        test?.actions.length === 1 &&
+          comparison?.op === 'compareInt' &&
+          same(comparison.left, { kind: 'variable', ref: ref(followup.playerCountBinding) }) &&
+          same(comparison.right, { kind: 'literal', value: 3 }) &&
+          returns(test.transitions[comparison.equalEvent], false) &&
+          returns(test.transitions[comparison.lessEvent], false) &&
+          returns(test.transitions[comparison.greaterEvent], true),
+        'Partecipanti della sezione6 diversi dalla fonte.',
+      );
+    }
+  }
   const harvest = resource.states.find((s) => s.index === cap.harvest.state);
   invariant(
     resource.states.length === 8 &&
@@ -559,6 +658,11 @@ export function validateJourneyMainCapability(pack: ScenarioPack): void {
         invariant(closes(d, start, true), 'Ricevitore obbligatorio selezionabile senza ritorno.');
     }
     for (const a of operations(d)) {
+      if ((a.op === 'broadcast' || a.op === 'send') && a.event === cap.events.found)
+        invariant(
+          d === resource && a.op === 'broadcast',
+          'Risorsa principale emessa da un altro proprietario.',
+        );
       invariant(
         a.op !== 'chooseHero' && a.op !== 'awardTitle' && (a.op !== 'choice' || d === ranger),
         'Interazione opzionale introdotta fuori dalla capacità principale.',

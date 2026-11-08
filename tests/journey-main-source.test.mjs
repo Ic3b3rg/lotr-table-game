@@ -363,3 +363,55 @@ test('warm main combat cache revalidates complete changed content despite cohere
   artifact.fingerprint = hash({ source: artifact.source, compiled: artifact.compiled });
   assert.throws(() => mainRuntime.combatArtifact(state), /non derivato/);
 });
+
+for (const [label, edit] of [
+  [
+    'changed adjacent participant comparison',
+    (c) => {
+      const p = c.startup.pack.definitions[0];
+      p.states.flatMap((s) => s.actions).find((a) => a.op === 'compareInt').right.value = 4;
+    },
+  ],
+  [
+    'repeated revealed section',
+    (c) => {
+      const p = c.startup.pack.definitions[0];
+      p.states.find((s) =>
+        s.actions.some((a) => a.op === 'section' && a.sectionId === 2),
+      ).actions[1].value = 2;
+    },
+  ],
+  [
+    'zero remaining incorrectly repeating first-fruit progression',
+    (c) => {
+      const p = c.startup.pack.definitions[0],
+        s = p.states.find((s) => s.index === 21);
+      s.transitions['0'] = s.transitions['2'];
+    },
+  ],
+  [
+    'unearned main resource event in mandatory initialization',
+    (c) => {
+      const d = c.startup.pack.definitions.find((d) => d.source === 'example.assets:51000');
+      d.states[0].actions.push({
+        index: 0,
+        op: 'broadcast',
+        event: 'A2_EGLANTINE_FOUND',
+        origin: {
+          type: 'HutongGames.PlayMaker.Actions.SendEventByName',
+          load: 'hash-match-positional',
+          parameterHash: '6'.repeat(64),
+        },
+      });
+    },
+  ],
+])
+  test('main required source rejects re-signed ' + label, async () => {
+    const c = (await mainAuthority()).continuation;
+    assert.doesNotThrow(() => runtime.validateJourneyDepartureSource(c));
+    edit(c);
+    resignJourneyMain(c);
+    const before = structuredClone(c);
+    assert.throws(() => runtime.validateJourneyDepartureSource(c));
+    assert.deepEqual(c, before);
+  });
