@@ -64,3 +64,25 @@ cards left. The phase is refused without mutation, but the history cannot
 advance. Admission/continuation for that case remains unresolved. Quantities,
 guards, assertions and pools were retained; there was no second full suite run.
 The private report distinguishes the canonical HEAD from the later narrow fix.
+
+Root review subsequently corrected two source/admission defects: the historical
+task scan now recognizes the actual `explore` discriminator, and the antidote
+selector is bound to its real remaining-resource operand and branch mapping.
+The complete 41-check source/migration focus passed after a recorded failing
+regression. This is not a claim that a historical restore exploit was proved.
+
+The new main cycle also retains verified before-interaction hero policies.
+Future coverage, definition hashes and activation are checked before the new A2
+origin; coherent altered materials are refused without entropy or state changes.
+A fresh lawful prefix verified the real private look, exact retry, cross-owner
+refusal and source-parent return over HTTP (1/1, 680789.166916 ms). A focused
+packless restore of that unchanged command-produced first turn additionally
+checked actor-only reads and stale access (1/1, 103721.380875 ms). Separate checks
+covered missing activation and unchanged admission of a previous history with
+no look policy (2/2, 66601.3955 ms). These focused checks are not a full-suite pass.
+
+The finite-stock continuation remains unresolved. Bounded independent research
+found neither an owning exhaustion rule nor a complete capacity proof admitting
+the unchanged material. Moving rejection to END_TURN alone does not resolve the
+whole-flow requirement. No quantities, pools, source choices or tactics were
+changed, and no further canonical or merge is claimed while that blocker is open.
