@@ -426,6 +426,11 @@ export function validateJourneyMainCapability(pack: ScenarioPack): void {
       ranger.variables.some((v) => v.name === name && v.type === 'bool' && v.value === true),
       'Opzione iniziale della raminga diversa dalla fonte.',
     );
+  for (const name of ['Result', 'Last Result'])
+    invariant(
+      ranger.variables.some((v) => v.name === name && v.type === 'int' && v.value === 0),
+      'Risultato cumulativo iniziale della raminga diverso dalla fonte.',
+    );
   for (const [n, index] of cap.antidote.entries()) {
     const test = ranger.states.find((s) => s.index === index)?.actions[0];
     invariant(
@@ -643,6 +648,11 @@ export function validateJourneyMainCapability(pack: ScenarioPack): void {
       failure.partyBonus.amount === 2,
     'Esiti, partecipanti, premi o destinazione principale alterati.',
   );
+  const bindingWrites: [string, (ScenarioAction | undefined)[]][] = [
+    [cap.bindings.remaining, [changedRemaining[0]]],
+    [cap.bindings.found, [foundWrites[0]]],
+    [cap.bindings.won, [flag(loss), flag(victory)]],
+  ];
   for (const d of pack.definitions) {
     invariant(closes(d, d.initial, false), 'Initialization principale o selezionabile incompleta.');
     for (const event of [
@@ -658,6 +668,15 @@ export function validateJourneyMainCapability(pack: ScenarioPack): void {
         invariant(closes(d, start, true), 'Ricevitore obbligatorio selezionabile senza ritorno.');
     }
     for (const a of operations(d)) {
+      for (const [name, allowed] of bindingWrites) {
+        const writes =
+          ('target' in a && same(a.target, ref(name))) ||
+          (a.op === 'challenge' && 'scope' in a.sum && same(a.sum, ref(name)));
+        invariant(
+          !writes || (d === principal && allowed.includes(a)),
+          'Binding principale scritto fuori dal proprio ramo fonte.',
+        );
+      }
       if ((a.op === 'broadcast' || a.op === 'send') && a.event === cap.events.found)
         invariant(
           d === resource && a.op === 'broadcast',

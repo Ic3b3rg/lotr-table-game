@@ -23,6 +23,16 @@ function scenario(value: unknown): boolean {
   return (
     s.journeyMain !== undefined ||
     object(s.conclusion).version === 'source-journey-main-A3-v1' ||
+    rows(s.tasks).some((value) => {
+      const task = object(value),
+        adjacent = rows(task.adjacent);
+      return (
+        task.kind === 'exploration' &&
+        (adjacent.length > 4 ||
+          adjacent.some((section) => typeof section === 'number' && section > 3) ||
+          (typeof task.adjacentIndex === 'number' && task.adjacentIndex > 4))
+      );
+    }) ||
     mainPack(s.pack) ||
     departure(manifest.campDeparture) ||
     departure(manifest.battleStartup)

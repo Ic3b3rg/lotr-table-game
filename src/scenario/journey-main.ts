@@ -73,3 +73,25 @@ export function mainInteractionWait(state: State, instance: ScenarioInstance) {
   if (instance.definition === main.cap.owners[1].definition) return 2;
   return undefined;
 }
+
+/** This source popup has AddToLog=0 and returns straight to the same wait. */
+export function mainInformation(state: State, instance: ScenarioInstance) {
+  const main = journeyMain(state);
+  if (
+    !main ||
+    instance.definition !== main.cap.owners[0].definition ||
+    !instance.visible ||
+    !instance.settled ||
+    instance.stopped ||
+    instance.state !== 2 ||
+    instance.variables.ARROW !== false ||
+    instance.variables.SUPPLIES !== false ||
+    main.sc.globals[main.cap.bindings.found] !== false
+  )
+    return undefined;
+  const action = main.sc.pack.definitions
+    .find((d) => d.source === instance.definition)!
+    .states.find((s) => s.index === 12)!.actions[0]!;
+  invariant(action.op === 'message', 'Informazione principale diversa dalla fonte.');
+  return action.text;
+}

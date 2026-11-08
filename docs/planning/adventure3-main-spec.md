@@ -21,6 +21,13 @@ and the threat limit is 68. The apparently enabled child R26635 is not a registe
 timer: Adventure.Timers is empty, and the assembly only reads that field in the
 round controller. It must not change round arithmetic.
 
+Adjacent exploration reveals sections 2–6 once, setting each section selector
+to -1. Section 2 spawns 7 points per participant in section 1; section 6 repeats
+that spawn only above three participants. The first-resource objective/spawn
+branch runs only at remaining 2; remaining 0 and 1 show their messages and release.
+The ranger's no-resource popup has AddToLog=0 and returns directly to the same
+wait. Show that current text as free inspection without moving a source cursor.
+
 Source victory awards 4 XP in each hero's current role and 2 Lore; failure awards
 3 XP and 1 Lore. Defeated heroes participate. Equipped skill model 232 adds 2 Lore
 once for either conclusion. Preserve earlier outcomes, inventory and balances,

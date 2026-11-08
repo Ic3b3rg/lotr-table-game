@@ -415,3 +415,85 @@ for (const [label, edit] of [
     assert.throws(() => runtime.validateJourneyDepartureSource(c));
     assert.deepEqual(c, before);
   });
+
+for (const [label, edit] of [
+  [
+    'nonzero initial cumulative antidote result',
+    (c) => {
+      const pack = c.startup.pack,
+        cap = pack.manifest.journeyMain;
+      pack.definitions
+        .find((d) => d.source === cap.owners[0].definition)
+        .variables.find((v) => v.name === 'Last Result').value = 3;
+    },
+  ],
+  [
+    'main remaining counter written during unrelated initialization',
+    (c) => {
+      const p = c.startup.pack.definitions[0],
+        cap = c.startup.pack.manifest.journeyMain;
+      p.states[0].actions.push({
+        index: 0,
+        op: 'set',
+        target: { scope: 'global', name: cap.bindings.remaining },
+        value: 2,
+        origin: {
+          type: 'HutongGames.PlayMaker.Actions.SetIntValue',
+          load: 'hash-match-positional',
+          parameterHash: '7'.repeat(64),
+        },
+      });
+    },
+  ],
+])
+  test('main live initialization rejects re-signed ' + label, async () => {
+    const c = (await mainAuthority()).continuation;
+    assert.doesNotThrow(() => runtime.validateJourneyDepartureSource(c));
+    edit(c);
+    resignJourneyMain(c);
+    assert.throws(() => runtime.validateJourneyDepartureSource(c));
+  });
+
+test('pure ranger no-resource inspection shows the current nonlogging popup without entering a source state', async () => {
+  const { mainRuntime } = await import('./journey-main-helper.mjs');
+  const pack = (await mainAuthority()).continuation.startup.pack,
+    cap = pack.manifest.journeyMain;
+  const state = {
+    schemaVersion: 37,
+    scenario: {
+      pack,
+      globals: { [cap.bindings.found]: false },
+      journeyMain: { version: cap.version, tokens: [] },
+    },
+    physical: { cycle: { version: 5 } },
+  };
+  const instance = {
+    id: 'ranger',
+    definition: cap.owners[0].definition,
+    state: 2,
+    visible: true,
+    settled: true,
+    stopped: false,
+    variables: { ARROW: false, SUPPLIES: false },
+  };
+  const before = structuredClone({ state, instance });
+  const information = mainRuntime.mainInformation(state, instance);
+  assert.equal(
+    information.map((t) => t.text ?? '').join(''),
+    'Raccogliete almeno un frutto inventato.',
+  );
+  assert.deepEqual(
+    { state, instance },
+    before,
+    'inspection never consumes an action, cursor, flag or log',
+  );
+  instance.variables.ARROW = true;
+  assert.equal(mainRuntime.mainInformation(state, instance), undefined);
+  instance.variables.ARROW = false;
+  state.scenario.globals[cap.bindings.found] = true;
+  assert.equal(
+    mainRuntime.mainInformation(state, instance),
+    undefined,
+    'a later branch is not exposed as current inspection',
+  );
+});

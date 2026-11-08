@@ -7,6 +7,8 @@ test('schemas1–36 reject main forms at active, origin, authority and linear ar
   const scenarios = [
     { journeyMain: {} },
     { conclusion: { version: 'source-journey-main-A3-v1' } },
+    { tasks: [{ kind: 'exploration', adjacent: [6] }] },
+    { tasks: [{ kind: 'exploration', adjacentIndex: 5 }] },
     { pack: { manifest: { journeyMain: {} } } },
     { pack: { manifest: { combat: { version: 'combat-closure-A3-main-v1' } } } },
     { pack: { manifest: { combat: { source: { format: 'combat-closure-A3-main-v1' } } } } },

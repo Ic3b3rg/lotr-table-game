@@ -3,7 +3,7 @@ import { scenarioView, type ScenarioView, type ScenarioRequest } from '../shared
 import { scenarioMapView } from '../shared/scenario-map';
 import { encounterEntry, encounterOptions } from '../shared/encounter-entry';
 import { explorationConfirmation } from '../shared/exploration';
-import { journeyMain } from './journey-main';
+import { journeyMain, mainInformation } from './journey-main';
 import { invariant } from '../map-freeze/validate';
 import type { PhysicalView } from '../shared/physical';
 import { compileSourceText } from './text';
@@ -93,7 +93,19 @@ export function journeyMainView(state: State, actorPlayerId: string | null) {
     manifest: {
       scope: 'original-encounter-v1',
       evidenceHash: sc.pack.manifest.evidenceHash,
-      prefabs: currentPrefabs.map(({ progress: _progress, ...p }) => p),
+      prefabs: currentPrefabs.map(({ progress: _progress, ...p }) => {
+        const information = visible
+          .filter((i) => i.prefab === p.source)
+          .map((i) => mainInformation(state, i))
+          .find(Boolean);
+        return information
+          ? {
+              ...p,
+              inspection: structuredClone(information),
+              capabilities: [...p.capabilities, 'journey-main-information'],
+            }
+          : p;
+      }),
       playablePrefabs: currentPrefabs
         .filter((p) => sc.pack.manifest.playablePrefabs!.includes(p.source))
         .map((p) => p.source),
@@ -108,7 +120,10 @@ export function journeyMainView(state: State, actorPlayerId: string | null) {
         : {}),
     },
   };
-  clean.instances = visible.map((i) => ({
+  // EndGame hides all encounter nodes. Keep only the opaque principal in that
+  // case so the public scenario still satisfies its nonempty-instance contract.
+  const shown = visible.length ? visible : sc.instances.filter((i) => i.kind === 'principal');
+  clean.instances = shown.map((i) => ({
     ...i,
     state: 0,
     entry: 0,
