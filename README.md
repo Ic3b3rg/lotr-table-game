@@ -4,6 +4,17 @@
 
 Versione digitale personale di Viaggi nella Terra di Mezzo, in sviluppo. Il tavolo sul PC accoglie i telefoni via QR, conserva la compagnia e permette turni e fasi persistenti, mappa e viaggio interrompibile, interazioni con prova, fato, ispirazione e Scoperta con carte preparate e mazzi ordinati. Generazione della mappa completa, capacità delle carte, combattimento e campagna giocabile seguono nei prossimi incrementi. [Accettazione della partita completa a tre](https://github.com/Ic3b3rg/lotr-table-game/issues/33).
 
+## Tavolo per giocare con la scatola e l’app ufficiale
+
+Dopo aver installato le dipendenze con `npm ci --ignore-scripts`, avviare con
+`npm run start:table` e aprire
+[la vista principale sul PC](http://127.0.0.1:4318/). Gli amici entrano dai
+telefoni con il QR. Il tavolo condivide turni, round, minaccia e note, salva i
+contatori dei giocatori e registra l’esito della partita. L’app ufficiale e la
+scatola gestiscono l’avventura.
+
+[Guida al tavolo, ai telefoni e alla ripresa](docs/development/physical-table-companion.md).
+
 ## Preparazione iniziale
 
 Su macOS o Windows installare Node.js **24 LTS, almeno 24.11.1 e inferiore a 25**, quindi aprire un terminale nella cartella del progetto:

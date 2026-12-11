@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tavolo della compagnia</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header class="masthead">
+      <div>
+        <p id="screen">Tavolo in rete locale</p>
+        <h1>Tavolo della compagnia</h1>
+      </div>
+      <p id="connection" role="status">Connessione al PC…</p>
+    </header>
+    <main>
+      <details class="guide">
+        <summary>Come si gioca con il tavolo</summary>
+        <ol>
+          <li>
+            Aprite l’app ufficiale e preparate la scatola. Tenete a portata di mano mappa, carte e
+            segnalini.
+          </li>
+          <li>
+            Collegate i telefoni alla stessa Wi-Fi. Dal PC scegliete l’indirizzo della rete e fate
+            scansionare il QR.
+          </li>
+          <li>
+            Ogni giocatore entra col proprio nome, conserva il codice e sceglie l’eroe nell’app
+            ufficiale. Avviate la partita quando ci siete tutti.
+          </li>
+          <li>
+            Seguite le istruzioni dell’app ufficiale e risolvete prove ed effetti con le carte
+            fisiche. Sul PC potete segnare turno, round, minaccia e note; ogni giocatore aggiorna i
+            suoi contatori dal telefono.
+          </li>
+          <li>
+            Quando l’app ufficiale mostra l’esito, registratelo sul PC. Il tavolo salva i progressi
+            a ogni modifica.
+          </li>
+        </ol>
+      </details>
+
+      <p id="error" class="notice" role="alert" hidden></p>
+      <details id="invite-panel" class="panel" open hidden>
+        <summary>Collega i telefoni</summary>
+        <div id="invite" hidden>
+          <label for="network">Indirizzo della rete Wi-Fi</label>
+          <select id="network"></select>
+          <img id="qr" width="224" height="224" alt="QR per entrare nella partita" />
+          <a id="invite-link"></a>
+        </div>
+        <p id="no-network" hidden>
+          Collega il PC alla rete dei telefoni per ottenere il QR. Puoi provare l’ingresso anche da
+          <a href="/join">questo dispositivo</a>.
+        </p>
+      </details>
+
+      <section id="lobby" class="panel" aria-labelledby="lobby-title" hidden>
+        <h2 id="lobby-title">Fai entrare la compagnia</h2>
+        <p>Chiedi a ogni giocatore di aprire il link sul proprio telefono.</p>
+        <form id="start">
+          <label for="title">Nome della partita <small>(facoltativo)</small></label>
+          <input id="title" name="title" maxlength="80" placeholder="La nostra avventura" />
+          <label for="count">Giocatori previsti</label>
+          <input id="count" name="count" type="number" min="1" max="5" value="3" required />
+          <button type="submit">Avvia la partita</button>
+        </form>
+      </section>
+
+      <section id="entry" class="panel" aria-labelledby="entry-title" hidden>
+        <h2 id="entry-title">Entra nella compagnia</h2>
+        <form id="join">
+          <label for="name">Il tuo nome</label>
+          <input id="name" name="name" maxlength="32" autocomplete="nickname" required />
+          <button type="submit">Entra al tavolo</button>
+          <output id="enrollment-code" hidden></output>
+        </form>
+        <p id="closed" hidden>
+          Gli ingressi sono chiusi. Se hai già un posto, recuperalo qui sotto.
+        </p>
+        <details id="recovery">
+          <summary>Recupera il tuo posto</summary>
+          <form id="recover">
+            <label for="code">Codice personale</label>
+            <input
+              id="code"
+              name="code"
+              maxlength="64"
+              autocapitalize="characters"
+              autocomplete="off"
+              spellcheck="false"
+              required
+            />
+            <button type="submit">Riprendi il posto</button>
+          </form>
+        </details>
+      </section>
+
+      <section id="personal" class="panel" aria-labelledby="personal-title" hidden>
+        <h2 id="personal-title">La tua scheda</h2>
+        <p id="personal-status"></p>
+        <details id="seat-code" hidden>
+          <summary>Il tuo codice personale</summary>
+          <p>
+            Conservalo in un posto sicuro. Puoi usarlo se cambi telefono o perdi l’accesso dal
+            browser.
+          </p>
+          <output id="saved-code"></output>
+        </details>
+        <div id="counter-controls" class="counters">
+          <div class="counter">
+            <span>Ispirazione</span
+            ><button
+              type="button"
+              data-counter="inspiration"
+              data-delta="-1"
+              aria-label="Togli 1 Ispirazione"
+            >
+              −</button
+            ><output id="inspiration">0</output
+            ><button
+              type="button"
+              data-counter="inspiration"
+              data-delta="1"
+              aria-label="Aggiungi 1 Ispirazione"
+            >
+              +
+            </button>
+          </div>
+          <div class="counter">
+            <span>Danno</span
+            ><button type="button" data-counter="damage" data-delta="-1" aria-label="Togli 1 Danno">
+              −</button
+            ><output id="damage">0</output
+            ><button
+              type="button"
+              data-counter="damage"
+              data-delta="1"
+              aria-label="Aggiungi 1 Danno"
+            >
+              +
+            </button>
+          </div>
+          <div class="counter">
+            <span>Paura</span
+            ><button type="button" data-counter="fear" data-delta="-1" aria-label="Togli 1 Paura">
+              −</button
+            ><output id="fear">0</output
+            ><button type="button" data-counter="fear" data-delta="1" aria-label="Aggiungi 1 Paura">
+              +
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section id="board" class="panel" aria-labelledby="board-title" hidden>
+        <h2 id="board-title">La compagnia</h2>
+        <dl id="score" class="score" hidden>
+          <div>
+            <dt>Round</dt>
+            <dd id="round"></dd>
+          </div>
+          <div>
+            <dt>Minaccia</dt>
+            <dd id="threat"></dd>
+          </div>
+        </dl>
+        <p id="turn" role="status"></p>
+        <ul id="players" class="players"></ul>
+        <p id="note" class="note" hidden></p>
+        <div id="controls" hidden>
+          <form id="set-turn" class="inline">
+            <div>
+              <label for="turn-player">Giocatore di turno</label>
+              <select id="turn-player"></select>
+            </div>
+            <button type="submit">Segna turno</button>
+          </form>
+          <button id="next-round" type="button" class="secondary">Round successivo</button>
+          <form id="set-status">
+            <label for="set-threat">Minaccia attuale</label>
+            <input id="set-threat" name="threat" type="number" min="0" max="999" required />
+            <label for="set-note">Nota per la compagnia</label>
+            <textarea id="set-note" name="note" maxlength="600" rows="3"></textarea>
+            <button type="submit">Aggiorna il tavolo</button>
+          </form>
+          <details id="finish">
+            <summary>Concludi la partita</summary>
+            <p>Registra l’esito mostrato dall’app ufficiale.</p>
+            <form id="set-outcome">
+              <label for="outcome">Esito</label>
+              <select id="outcome" name="outcome" required>
+                <option value="">Scegli un esito</option>
+                <option value="won">Vittoria</option>
+                <option value="lost">Sconfitta</option>
+              </select>
+              <button type="submit">Conferma esito</button>
+            </form>
+          </details>
+        </div>
+      </section>
+
+      <section id="result" class="panel result" aria-labelledby="result-title" hidden>
+        <h2 id="result-title">Partita conclusa</h2>
+        <p id="result-text"></p>
+        <a id="new-join" href="/join" hidden>Entra nel nuovo tavolo</a>
+        <button id="new-table" type="button" hidden>Prepara un’altra partita</button>
+      </section>
+
+      <details id="history" class="panel" hidden>
+        <summary>Partite precedenti</summary>
+        <ul id="past-tables" class="players"></ul>
+      </details>
+    </main>
+  </body>
+</html>

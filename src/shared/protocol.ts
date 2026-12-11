@@ -81,7 +81,7 @@ export const IdentitySchema = z.object({
   player: PlayerSchema.nullable(),
   canManageBackups: z.boolean(),
 });
-export const ErrorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
+
 export const ScenarioInputSchema = z.discriminatedUnion('kind', [
   CampDepartureInputSchema,
   CampSkillInputSchema,
