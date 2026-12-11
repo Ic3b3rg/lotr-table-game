@@ -12,7 +12,9 @@
     "start": "node dist/host.mjs",
     "typecheck": "tsc --noEmit",
     "format:check": "prettier --check src scripts tests package.json tsconfig.json",
-    "test": "npm run build && node --test --test-concurrency=4 tests/*.test.mjs"
+    "test": "npm run build && node --test --test-concurrency=4 tests/*.test.mjs",
+    "start:table": "npm run build:table && node dist/companion.mjs",
+    "build:table": "node scripts/build-table.mjs"
   },
   "dependencies": {
     "qrcode": "1.5.4",

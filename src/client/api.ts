@@ -1,4 +1,4 @@
-import { ErrorSchema } from '../shared/protocol';
+import { ErrorSchema } from '../shared/http';
 
 export class RequestError extends Error {
   constructor(
