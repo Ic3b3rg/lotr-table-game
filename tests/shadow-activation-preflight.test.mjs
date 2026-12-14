@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { buildSync } from 'esbuild';
 import { closureFixture, groupFixture, sha } from './fixtures/combat-closure.mjs';
 import { attachActivationSource } from './fixtures/shadow-activations.mjs';
+import { selectGroupInstruction } from '../dist/combat-library.mjs';
 import { digest } from '../dist/map-freeze-library.mjs';
 
 const built = buildSync({
@@ -166,6 +167,41 @@ test('whole Shadow gates a later attack enabled by forced movement before any ph
   }
 });
 
+test('a later or ineligible forced move cannot reserve a boon for a finished alternative', () => {
+  for (const options of [
+    { reverse: true },
+    {
+      change(source) {
+        source.assets.find((a) => a.source === 'fixture.assets:50').data.MaxGroupSize = 1;
+        const fallback = structuredClone(
+          source.assets.find((a) => a.source === 'fixture.assets:50'),
+        );
+        fallback.source = 'fixture.assets:52';
+        fallback.data._id = 2;
+        fallback.data.MaxGroupSize = 3;
+        fallback.data.KeyAttackAdditionalEffect = '';
+        source.assets.push(fallback);
+        source.assets
+          .find((a) => a.cls === 'EnemyModel')
+          .data.Activations.push({ m_FileID: 0, m_PathID: 52 });
+        source.shadow.instructions.push({
+          ...source.shadow.instructions[0],
+          source: fallback.source,
+        });
+      },
+    },
+  ]) {
+    const state = encounter(options);
+    state.physical.boons = { runtimeReady: false };
+    const before = structuredClone(state);
+    assert.doesNotThrow(() => preflightSourceShadow(state));
+    assert.deepEqual(state, before);
+  }
+  const enabled = encounter();
+  enabled.physical.boons = { runtimeReady: false };
+  assert.throws(() => preflightSourceShadow(enabled), /benefici/);
+});
+
 test('groups with no reachable hero finish their alternatives and let the Shadow continue once', () => {
   const state = encounter({ forcedMove: false });
   state.content = { heroes: [{ id: 'invented-hero', name: { text: 'Invented hero' } }] };
@@ -222,6 +258,13 @@ test('Shadow checks size and reach on the same instruction without removing alte
         before = structuredClone(state);
       assert.doesNotThrow(() => preflightSourceShadow(state));
       assert.deepEqual(state, before);
+      const selection = selectGroupInstruction(
+        state.scenario.pack.manifest.combat,
+        state.scenario.enemies.groups[1],
+        'invented-entropy',
+        { instruction: 0, reduction: 0 },
+      );
+      assert.equal(selection.population.length, options.small ? 1 : 2);
     }
     for (const small of [false, true]) {
       const state = mixedShadow({ small, near: true, artifact });

@@ -310,8 +310,9 @@ function preflightActivations(state: State) {
     if (!g.placed || g.exhausted) continue;
     const effective = effectiveGroup(a, g);
     const size = g.figures.filter((f) => f.health > 0).length;
-    const canAttack = primaries
-      ? primaries.get(g.id)!.size > 0
+    const primary = primaries.get(g.id);
+    const canAttack = primary
+      ? primary.size > 0
       : effective.model.instructions
           .filter((i) => i.minimum <= size && i.maximum >= 1)
           .some((i) =>
@@ -324,14 +325,7 @@ function preflightActivations(state: State) {
       continue;
     }
     for (const h of activeCompany(work)) {
-      const missing = preflightCombatOperation(
-        work,
-        a,
-        g,
-        h.heroId,
-        'activation',
-        primaries?.get(g.id),
-      );
+      const missing = preflightCombatOperation(work, a, g, h.heroId, 'activation', primary);
       if (missing.includes('boon-quantities-57') || missing.includes('boon-supply-exhaustion-rule'))
         throw new ShadowBoonError(
           409,
@@ -347,12 +341,13 @@ function preflightActivations(state: State) {
   }
   if (state.physical?.boons) {
     const heroes = activeCompany(state).map((h) => h.heroId);
-    const forcedMoves = !primaries;
+
     const requests: BoonRequest[] = groups.flatMap((g) => {
-      const kinds = reachableBoonKinds(a, g, primaries?.get(g.id));
+      const primary = primaries.get(g.id);
+      const kinds = reachableBoonKinds(a, g, primary);
       // Forced moves can also provoke groups; each hero can hold only one copy.
       return kinds.length
-        ? Array.from({ length: forcedMoves ? heroes.length : 1 }, () => ({ heroes, kinds }))
+        ? Array.from({ length: primary ? 1 : heroes.length }, () => ({ heroes, kinds }))
         : [];
     });
     const missing = preflightBoonRequests(
@@ -375,6 +370,7 @@ export function shadowWarning(state: State) {
   const sc = state.scenario;
   if (
     !sc?.pack.manifest.combat?.source.shadow ||
+    !sc.pack.manifest.combat.source.additions.some((a) => a.effect.op === 'gain-boon') ||
     !sc.rounds ||
     sc.conclusion ||
     sc.battle ||

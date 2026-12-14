@@ -19,18 +19,6 @@ import { battleCombat, battleCombatProblems } from '../scenario/battle-combat';
  * reach and trigger provocations, so retain the broader closure in that case.
  * The selector always draws from the complete, unchanged population. */
 export function shadowPrimaries(state: State, a: CombatClosure, groups: DeployedGroup[]) {
-  if (
-    groups.some((g) => {
-      const size = g.figures.filter((f) => f.health > 0).length;
-      return effectiveGroup(a, g).model.instructions.some(
-        (i) =>
-          i.minimum <= size &&
-          i.maximum >= 1 &&
-          i.addition?.effect.op === 'move-pair-toward-threat',
-      );
-    })
-  )
-    return undefined;
   const primaries = new Map<string, Set<string>>();
   for (const g of groups) {
     const { model, ranged } = effectiveGroup(a, g);
@@ -43,6 +31,9 @@ export function shadowPrimaries(state: State, a: CombatClosure, groups: Deployed
           (t) => t.branch === 'primary',
         ),
     );
+    // From the first possible forced move, even the moving group may
+    // provoke. Earlier groups have already exhausted and cannot re-enter.
+    if (reachable.some((i) => i.addition?.effect.op === 'move-pair-toward-threat')) break;
     primaries.set(g.id, new Set(reachable.map((i) => i.source)));
   }
   return primaries;
@@ -112,12 +103,14 @@ export function preflightCombatOperation(
       }
       const model = a.compiled.models.find((m) => m.source === g.source)!;
       const size = g.figures.filter((f) => f.health > 0).length;
-      const canMove = model.instructions.some(
-        (i) =>
-          i.minimum <= size &&
-          i.maximum >= 1 &&
-          i.addition?.effect.op === 'move-pair-toward-threat',
-      );
+      const canMove =
+        !(cause === 'activation' && primary && g.id === first.id) &&
+        model.instructions.some(
+          (i) =>
+            i.minimum <= size &&
+            i.maximum >= 1 &&
+            i.addition?.effect.op === 'move-pair-toward-threat',
+        );
       if (!canMove) continue;
       moves = true;
       const spaces = positions.get(g.id)!;
