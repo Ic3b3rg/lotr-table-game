@@ -6,7 +6,7 @@ import { scenarioReceiptProblem } from '../scenario/validate';
 import { explorationProblem, explorationSource } from '../shared/exploration';
 import { digest } from '../map-freeze/hash';
 import { physicalView } from '../physical-resolution/view';
-import { sourceShadowAvailability } from '../scenario/round-source';
+import { sourceShadowAvailability, shadowWarning } from '../scenario/round-source';
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -381,6 +381,8 @@ export function publicSession(state: State) {
   );
   const nextShadow = sourceShadowAvailability(state);
   if (physical && nextShadow) physical.nextShadow = nextShadow;
+  const warning = shadowWarning(state);
+  if (physical && warning) physical.shadowWarning = warning;
   return {
     schemaVersion: state.schemaVersion,
     ...(state.scenario?.conclusion?.stage === 'camp-preparation'

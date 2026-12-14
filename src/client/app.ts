@@ -79,7 +79,7 @@ function sync(fresh = false): Promise<void> {
       renderSession(session);
       companyController.update(session, me.player, generationOffer, scenarioOffer);
       personalController?.update(session, me.player);
-      guidedController.update(session, me.player, generationOffer);
+      guidedController.update(session, me.player, generationOffer, scenarioOffer);
       demoController.update(session, personal ? me.player : null);
       backupController.update(session, me.canManageBackups);
       const requestedSession = new URL(location.href).searchParams.get('session');

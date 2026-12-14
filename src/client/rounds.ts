@@ -230,10 +230,15 @@ export function createRounds(sync: () => Promise<void>) {
       if (current.scenario?.pending || current.physical?.active)
         status.textContent += ' La fase attende il ritorno della conseguenza corrente.';
     }
+    const warning = element('#round-warning');
+    const risk = current.physical?.shadowWarning;
+    warning.hidden = !risk;
+    if (warning.textContent !== (risk ?? '')) warning.textContent = risk ?? '';
     const shadowBlock = current.physical?.nextShadow;
     if (round?.phase === 'action' && allEnded && shadowBlock && !shadowBlock.enabled) {
       status.textContent = `L’Ombra è in attesa. ${shadowBlock.reason} I progressi sono salvati.`;
       confirm.dataset.blocked = 'true';
+      form.hidden = true;
       element('#round-phase-help').textContent =
         'Per proseguire occorre completare la riserva o l’effetto indicato. Potete consultare carte e guida; ripetere la conferma non cambia il blocco.';
     }

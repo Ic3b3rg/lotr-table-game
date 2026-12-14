@@ -18,7 +18,117 @@ import { validateCampCatalog } from '../scenario/camp-capability';
 import { validateStartupPreparationSource } from '../scenario/startup-preparation';
 import { requireInteractionCoverage } from '../physical-resolution/interaction-look';
 
-export function scenarioOffer(state: State, path: string) {
+function readBoundScenario(state: State, path: string) {
+  if (state.scenario || state.mapGeneration?.status !== 'frozen') return null;
+  try {
+    const parsed = loadScenarioPack(path);
+    const { pack } = parsed;
+    validateScenarioBinding(pack, state.mapGeneration.projection);
+    validateCampCatalog(pack, state.content!);
+    validateCampItemsCatalog(pack, state.content!);
+    validateCampPreparationCatalog(pack, state.content!);
+    validatePreparedPolicies(pack, state.content);
+    validateCombatParty(state, pack);
+    validateFailureParty(state, pack);
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+// The public plan and the command independently read and verify the same inputs.
+// Never start the scenario or initialize an entropy stream while polling.
+function startupMaterials(
+  state: State,
+  parsed: ReturnType<typeof loadScenarioPack>,
+  physicalPath: string,
+) {
+  if (
+    state.preparation?.status !== 'prepared' ||
+    state.journey ||
+    state.round ||
+    state.scout ||
+    state.skillTest
+  )
+    throw new ApiError(
+      409,
+      'SCENARIO_BOUNDARY',
+      'L’avventura richiede la compagnia pronta senza altre richieste o turni.',
+    );
+  if (
+    state.preparation.heroes.some(
+      (h) =>
+        h.prepared.length !== 1 ||
+        definitionId(h.prepared[0]!) !==
+          state.content!.roles.find((r) => r.id === h.roleId)!.skills[0],
+    )
+  )
+    throw new ApiError(
+      409,
+      'SCENARIO_BOUNDARY',
+      'L’avventura richiede la preparazione iniziale di ruolo. Le Scoperte libere dei tavoli precedenti restano conservate, ma non costituiscono questo nuovo avvio.',
+    );
+  let physical;
+  if (needsPhysical(parsed.pack)) {
+    try {
+      physical = loadPhysicalSource(physicalPath);
+    } catch {
+      throw new ApiError(
+        409,
+        'PHYSICAL_SOURCE_REQUIRED',
+        'Controllate sul PC i mazzi Danno e Paura, i fronti delle carte e le istruzioni di Ultimo Sforzo. Un file manca o non corrisponde.',
+      );
+    }
+    if (
+      parsed.pack.manifest.scope === 'original-encounter-v1' &&
+      (!physical.fronts || !physical.lastStand)
+    )
+      throw new ApiError(
+        409,
+        'PHYSICAL_SOURCE_REQUIRED',
+        !physical.fronts
+          ? 'Mancano gli effetti delle carte Danno e Paura. Controllate physical-fronts.json sul PC.'
+          : 'Mancano le istruzioni di Ultimo Sforzo. Controllate physical-last-stand.json sul PC.',
+      );
+  }
+  requireLinkedTitle(parsed.pack, physical?.raw);
+  try {
+    validateStartupPreparationSource(parsed.pack, state.content, physical?.fronts);
+  } catch {
+    throw new ApiError(
+      409,
+      'STARTUP_PREPARATION_SOURCE_REQUIRED',
+      'Le capacità verificate di preparazione non corrispondono al catalogo e ai fronti. Nessun avvio è stato applicato.',
+    );
+  }
+  try {
+    validateItemStartup(state, parsed.pack, physical?.fronts);
+  } catch {
+    throw new ApiError(
+      409,
+      'ITEM_SOURCE_REQUIRED',
+      'L’oggetto richiede carta, quantità, inventario e capacità verificati prima dell’avvio. Nessuna modifica è stata applicata.',
+    );
+  }
+  if (physical?.fronts?.interactionLook) {
+    try {
+      requireInteractionCoverage(
+        physical.fronts,
+        state.content!,
+        state.preparation.heroes.map((h) => h.heroId),
+      );
+    } catch {
+      throw new ApiError(
+        409,
+        'INTERACTION_BEFORE_CAPABILITY',
+        'La copertura delle capacità prima di interagire è incompleta o non corrisponde al catalogo. Nessun avvio è stato applicato.',
+      );
+    }
+  }
+
+  return physical;
+}
+export function scenarioOffer(state: State, path: string, physicalPath: string) {
   const base = {
     available: false,
     reason: 'Create e salvate la mappa prima di avviare l’avventura.',
@@ -29,28 +139,31 @@ export function scenarioOffer(state: State, path: string) {
   if (state.scenario)
     return { ...base, reason: 'Avventura già avviata.', name: state.scenario.pack.name };
   if (state.mapGeneration?.status !== 'frozen') return base;
-  try {
-    const { pack, fingerprint } = loadScenarioPack(path);
-    validateScenarioBinding(pack, state.mapGeneration.projection);
-    validateCampCatalog(pack, state.content!);
-    validateCampItemsCatalog(pack, state.content!);
-    validateCampPreparationCatalog(pack, state.content!);
-    validatePreparedPolicies(pack, state.content);
-    validateCombatParty(state, pack);
-    validateFailureParty(state, pack);
-    return {
-      ...base,
-      available: true,
-      reason: 'Il gruppo può avviare l’avventura dalla mappa salvata.',
-      packFingerprint: fingerprint,
-      projectionFingerprint: state.mapGeneration.projection.fingerprint,
-      name: pack.name,
-    };
-  } catch {
+
+  const parsed = readBoundScenario(state, path);
+  if (!parsed)
     return {
       ...base,
       reason:
         'Il materiale privato necessario per questa mappa manca o non corrisponde. Controllate il pacchetto dell’avventura sul PC.',
+    };
+  const offer = {
+    ...base,
+    packFingerprint: parsed.fingerprint,
+    projectionFingerprint: state.mapGeneration.projection.fingerprint,
+    name: parsed.pack.name,
+  };
+  try {
+    startupMaterials(state, parsed, physicalPath);
+    return {
+      ...offer,
+      available: true,
+      reason: 'Il gruppo può avviare l’avventura dalla mappa salvata.',
+    };
+  } catch (e) {
+    return {
+      ...offer,
+      reason: e instanceof ApiError ? e.message : 'Controllate i materiali dell’avventura sul PC.',
     };
   }
 }
@@ -70,98 +183,19 @@ export function applyScenario(
       'Il tavolo è cambiato. Controlla la richiesta e riprova.',
     );
   if (command.type === 'START_SCENARIO') {
-    const offer = scenarioOffer(state, path);
+    const parsed = readBoundScenario(state, path);
     if (
-      state.scenario ||
-      !offer.available ||
-      offer.packFingerprint !== command.packFingerprint ||
-      offer.projectionFingerprint !== command.projectionFingerprint
+      !parsed ||
+      parsed.fingerprint !== command.packFingerprint ||
+      state.mapGeneration?.status !== 'frozen' ||
+      state.mapGeneration.projection.fingerprint !== command.projectionFingerprint
     )
       throw new ApiError(
         409,
         'SCENARIO_SOURCE_CHANGED',
         'Il pacchetto o la realizzazione sono cambiati o non sono certificati.',
       );
-    if (
-      state.preparation?.status !== 'prepared' ||
-      state.journey ||
-      state.round ||
-      state.scout ||
-      state.skillTest
-    )
-      throw new ApiError(
-        409,
-        'SCENARIO_BOUNDARY',
-        'L’avventura richiede la compagnia pronta senza altre richieste o turni.',
-      );
-    if (
-      state.preparation.heroes.some(
-        (h) =>
-          h.prepared.length !== 1 ||
-          definitionId(h.prepared[0]!) !==
-            state.content!.roles.find((r) => r.id === h.roleId)!.skills[0],
-      )
-    )
-      throw new ApiError(
-        409,
-        'SCENARIO_BOUNDARY',
-        'L’avventura richiede la preparazione iniziale di ruolo. Le Scoperte libere dei tavoli precedenti restano conservate, ma non costituiscono questo nuovo avvio.',
-      );
-    const parsed = loadScenarioPack(path);
-    validateCampCatalog(parsed.pack, state.content!);
-    validateCampItemsCatalog(parsed.pack, state.content!);
-    validateCampPreparationCatalog(parsed.pack, state.content!);
-    let physical;
-    if (needsPhysical(parsed.pack)) {
-      try {
-        physical = loadPhysicalSource(physicalPath);
-        if (
-          parsed.pack.manifest.scope === 'original-encounter-v1' &&
-          (!physical.fronts || !physical.lastStand)
-        )
-          throw new Error('Closure fisica originale incompleta.');
-      } catch {
-        throw new ApiError(
-          409,
-          'PHYSICAL_SOURCE_REQUIRED',
-          'Il raw privato verificato dei mazzi danni e paure manca o non corrisponde. Nessun avvio è stato applicato.',
-        );
-      }
-    }
-    requireLinkedTitle(parsed.pack, physical?.raw);
-    try {
-      validateStartupPreparationSource(parsed.pack, state.content, physical?.fronts);
-    } catch {
-      throw new ApiError(
-        409,
-        'STARTUP_PREPARATION_SOURCE_REQUIRED',
-        'Le capacità verificate di preparazione non corrispondono al catalogo e ai fronti. Nessun avvio è stato applicato.',
-      );
-    }
-    try {
-      validateItemStartup(state, parsed.pack, physical?.fronts);
-    } catch {
-      throw new ApiError(
-        409,
-        'ITEM_SOURCE_REQUIRED',
-        'L’oggetto richiede carta, quantità, inventario e capacità verificati prima dell’avvio. Nessuna modifica è stata applicata.',
-      );
-    }
-    if (physical?.fronts?.interactionLook) {
-      try {
-        requireInteractionCoverage(
-          physical.fronts,
-          state.content!,
-          state.preparation.heroes.map((h) => h.heroId),
-        );
-      } catch {
-        throw new ApiError(
-          409,
-          'INTERACTION_BEFORE_CAPABILITY',
-          'La copertura delle capacità prima di interagire è incompleta o non corrisponde al catalogo. Nessun avvio è stato applicato.',
-        );
-      }
-    }
+    const physical = startupMaterials(state, parsed, physicalPath);
     if (
       parsed.pack.manifest.campDeparture?.version === 'source-camp-departure-v1' &&
       parsed.pack.manifest.campDeparture.continuation !== undefined

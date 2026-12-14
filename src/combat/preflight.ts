@@ -2,13 +2,42 @@ import { battleLogicGroup, battleCallbackProblems } from '../scenario/battle-pha
 import type { State } from '../server/state';
 import type { DeployedGroup } from '../shared/deployment';
 import type { CombatClosure } from './compiler';
-import { preflightCombatGroup, effectiveGroup, reachableBoonKinds } from './group';
-import { nearestThreatSteps, groupInRange, activationDistance } from './movement';
+import { preflightGroupDependencies, effectiveGroup, reachableBoonKinds } from './group';
+import {
+  nearestThreatSteps,
+  groupInRange,
+  activationDistance,
+  activationTargets,
+} from './movement';
 import { explorationProblem } from '../shared/exploration';
 import { invariant } from '../map-freeze/validate';
 import { firstCombatGroup, firstCombatCallbackProblems } from '../scenario/first-combat';
 import { preflightBoonRequests } from '../physical-resolution/boon-stock';
 import { battleCombat, battleCombatProblems } from '../scenario/battle-combat';
+
+/** Only a primary attack can execute its addition. Forced movement can change
+ * reach and trigger provocations, so retain the broader closure in that case.
+ * The selector always draws from the complete, unchanged population. */
+export function shadowPrimaries(state: State, a: CombatClosure, groups: DeployedGroup[]) {
+  const primaries = new Map<string, Set<string>>();
+  for (const g of groups) {
+    const { model, ranged } = effectiveGroup(a, g);
+    const size = g.figures.filter((f) => f.health > 0).length;
+    const reachable = model.instructions.filter(
+      (i) =>
+        i.minimum <= size &&
+        size <= i.maximum &&
+        activationTargets(state, g.spaceId, i.activation!, null, ranged ? 1 : 0).some(
+          (t) => t.branch === 'primary',
+        ),
+    );
+    // From the first possible forced move, even the moving group may
+    // provoke. Earlier groups have already exhausted and cannot re-enter.
+    if (reachable.some((i) => i.addition?.effect.op === 'move-pair-toward-threat')) break;
+    primaries.set(g.id, new Set(reachable.map((i) => i.source)));
+  }
+  return primaries;
+}
 
 /** Finite mandatory closure, including ready groups reachable through forced moves. No pool is filtered. */
 export function preflightCombatOperation(
@@ -17,6 +46,7 @@ export function preflightCombatOperation(
   first: DeployedGroup,
   heroId: string,
   cause: 'counterattack' | 'provocation' | 'activation',
+  primary?: ReadonlySet<string>,
 ) {
   const battleProblems = battleCombatProblems(state, heroId, {
     attack: cause === 'counterattack',
@@ -49,13 +79,18 @@ export function preflightCombatOperation(
     changed = false;
     let moves = false;
     for (const g of groups.filter((g) => triggered.has(g.id))) {
-      for (const dep of preflightCombatGroup(a, g, {
-        boons: state.physical!.snapshot.resolution!.resources?.boons ?? [],
-        quantities: null,
-        artifact: state.physical?.boons,
-        custody: state.physical?.snapshot.resolution?.resources?.boonCustody,
-        heroIds: [heroId],
-      }))
+      for (const dep of preflightGroupDependencies(
+        a,
+        g,
+        {
+          boons: state.physical!.snapshot.resolution!.resources?.boons ?? [],
+          quantities: null,
+          artifact: state.physical?.boons,
+          custody: state.physical?.snapshot.resolution?.resources?.boonCustody,
+          heroIds: [heroId],
+        },
+        g.id === first.id && cause === 'activation' ? primary : undefined,
+      ))
         missing.add(dep);
       if (g.logic) {
         if (!(firstCombatGroup(state, g) || battleLogicGroup(state, g)))
@@ -68,12 +103,14 @@ export function preflightCombatOperation(
       }
       const model = a.compiled.models.find((m) => m.source === g.source)!;
       const size = g.figures.filter((f) => f.health > 0).length;
-      const canMove = model.instructions.some(
-        (i) =>
-          i.minimum <= size &&
-          i.maximum >= 1 &&
-          i.addition?.effect.op === 'move-pair-toward-threat',
-      );
+      const canMove =
+        !(cause === 'activation' && primary && g.id === first.id) &&
+        model.instructions.some(
+          (i) =>
+            i.minimum <= size &&
+            i.maximum >= 1 &&
+            i.addition?.effect.op === 'move-pair-toward-threat',
+        );
       if (!canMove) continue;
       moves = true;
       const spaces = positions.get(g.id)!;
@@ -149,7 +186,11 @@ export function preflightCombatOperation(
     const requests = groups
       .filter((g) => triggered.has(g.id))
       .flatMap((g) => {
-        const kinds = reachableBoonKinds(a, g);
+        const kinds = reachableBoonKinds(
+          a,
+          g,
+          g.id === first.id && cause === 'activation' ? primary : undefined,
+        );
         return kinds.length ? [{ heroes: [heroId], kinds }] : [];
       });
     for (const dep of preflightBoonRequests(
