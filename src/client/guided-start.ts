@@ -102,7 +102,12 @@ export function createGuidedStart(sync: () => Promise<void>) {
   };
 
   return {
-    update(session: Session, player: Player | null, generationOffer: GenerationOffer) {
+    update(
+      session: Session,
+      player: Player | null,
+      generationOffer: GenerationOffer,
+      scenarioOffer: { available: boolean; reason: string },
+    ) {
       current = session;
       const identity = personal ? player : null;
       if (generation !== session.generation) {
@@ -447,6 +452,11 @@ export function createGuidedStart(sync: () => Promise<void>) {
         message = frozen
           ? 'Il PC conserva questa mappa e i suoi incontri. Un partecipante avvia l’avventura: seguiranno le istruzioni e le richieste per ogni eroe.'
           : generationOffer.message;
+        if (frozen && !scenarioOffer.available) {
+          heading = 'Mappa salvata · Avvio in attesa';
+          message = scenarioOffer.reason;
+          label = 'Controlla i materiali';
+        }
       } else if (
         !session.journey &&
         !session.round &&

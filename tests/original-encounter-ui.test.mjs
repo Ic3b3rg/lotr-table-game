@@ -417,3 +417,16 @@ test('exploration source inspection cancels freely and commits the host fingerpr
   assert.equal(intents[0].fromSpaceId, 'space-invented');
   assert.equal(intents[0].destinationSpaceId, 'new-space');
 });
+
+test('the first step after map creation names the blocker until startup is available', () => {
+  const b = browser(),
+    s = session();
+  s.scenario = s.physical = s.journey = s.round = null;
+  const ui = b.createGuidedStart(async () => {});
+  const plan = { available: false, reason: 'Controllate i mazzi sul PC.' };
+  ui.update(s, player, { kind: 'available' }, plan);
+  assert.equal(b.document.querySelector('#start-instruction').textContent, plan.reason);
+  assert.doesNotMatch(b.document.querySelector('#start-action').textContent, /Avvia/);
+  ui.update(s, player, { kind: 'available' }, { ...plan, available: true });
+  assert.match(b.document.querySelector('#start-action').textContent, /Avvia/);
+});

@@ -120,9 +120,22 @@ test('startup refuses a marked pack without frozen Last Stand instructions befor
     JSON.stringify(compilePhysicalFronts(raw, inventedFrontInput(raw), r.catalog)),
   );
   const before = await readBackup(r.host);
+  const plan = await (await r.host.request('/api/scenario-plan')).json();
+  assert.equal(plan.available, false);
+  assert.match(plan.reason, /physical-last-stand\.json/);
   const response = await startScenario(r.host, r.player);
   assert.equal(response.status, 409);
   assert.equal((await response.json()).error.code, 'PHYSICAL_SOURCE_REQUIRED');
+  const { inventedLastStand } = await import('./fixtures/last-stand.mjs');
+  const { compileLastStand } = await import('../dist/physical-resolution-library.mjs');
+  await writeFile(
+    join(r.host.dataDir, 'physical-last-stand.json'),
+    JSON.stringify(compileLastStand(raw, inventedLastStand(raw))),
+  );
+  const fixed = await (await r.host.request('/api/scenario-plan')).json();
+  assert.equal(fixed.available, true);
+  assert.equal(fixed.packFingerprint, plan.packFingerprint);
+  assert.equal(fixed.projectionFingerprint, plan.projectionFingerprint);
   assert.deepEqual((await readBackup(r.host)).payload, before.payload);
 });
 

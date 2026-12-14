@@ -109,7 +109,7 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/map-generation-plan')
       return json(res, store.generator.offer(store.read()));
     if (req.method === 'GET' && url.pathname === '/api/scenario-plan')
-      return json(res, scenarioOffer(store.read(), store.scenarioPackPath));
+      return json(res, scenarioOffer(store.read(), store.scenarioPackPath, store.physicalPackPath));
     if (req.method === 'GET' && url.pathname === '/api/journey-map-plan')
       return json(res, store.journeyPlan);
     if (req.method === 'GET' && url.pathname.startsWith('/api/map-content/')) {
