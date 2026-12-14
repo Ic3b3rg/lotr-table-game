@@ -2,7 +2,7 @@ import { battleLogicGroup, battleCallbackProblems } from '../scenario/battle-pha
 import type { State } from '../server/state';
 import type { DeployedGroup } from '../shared/deployment';
 import type { CombatClosure } from './compiler';
-import { preflightCombatGroup, effectiveGroup, reachableBoonKinds } from './group';
+import { preflightGroupDependencies, effectiveGroup, reachableBoonKinds } from './group';
 import {
   nearestThreatSteps,
   groupInRange,
@@ -79,7 +79,7 @@ export function preflightCombatOperation(
     changed = false;
     let moves = false;
     for (const g of groups.filter((g) => triggered.has(g.id))) {
-      for (const dep of preflightCombatGroup(
+      for (const dep of preflightGroupDependencies(
         a,
         g,
         {

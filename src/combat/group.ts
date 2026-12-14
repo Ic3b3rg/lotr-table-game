@@ -99,16 +99,22 @@ export function reachableBoonKinds(
   ];
 }
 
-export function preflightCombatGroup(
+type CombatSupply = {
+  boons: { heroId: string; kind: string }[];
+  quantities: null | Record<string, number>;
+  artifact?: BoonArtifact | undefined;
+  custody?: BoonCustody | undefined;
+  heroIds?: string[] | undefined;
+};
+export function preflightCombatGroup(a: CombatClosure, group: DeployedGroup, supply: CombatSupply) {
+  return preflightGroupDependencies(a, group, supply);
+}
+
+// Only the phase controller can narrow the dependencies of an activation.
+export function preflightGroupDependencies(
   a: CombatClosure,
   group: DeployedGroup,
-  supply: {
-    boons: { heroId: string; kind: string }[];
-    quantities: null | Record<string, number>;
-    artifact?: BoonArtifact | undefined;
-    custody?: BoonCustody | undefined;
-    heroIds?: string[] | undefined;
-  },
+  supply: CombatSupply,
   primary?: ReadonlySet<string>,
 ) {
   if (supply.artifact) {

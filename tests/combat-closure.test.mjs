@@ -96,6 +96,11 @@ test('full preflight distinguishes mandatory acquisition from known absence cons
     combat.preflightCombatGroup(gated, groupFixture(), { boons: [], quantities: null }),
     ['boon-quantities-57'],
   );
+  assert.deepEqual(
+    combat.preflightCombatGroup(gated, groupFixture(), { boons: [], quantities: null }, new Set()),
+    ['boon-quantities-57'],
+    'public callers cannot supply their own reachability filter',
+  );
   assert.equal(gated.compiled.models[0].instructions.length, 2);
 });
 
