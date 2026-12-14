@@ -71,10 +71,25 @@ test('unverified source stock exposes the known next-Shadow blocker without spen
     src.shadow.controller = { ...src.shadow.controller, ...pack.manifest.rounds.controller };
     attachActivationThreshold(src, pack);
   });
-  await endTurns(ready);
-  const before = await readBackup(ready.host),
-    s = await readSession(ready.host);
-  assert.equal(s.physical.nextShadow.enabled, false);
-  assert.match(s.physical.nextShadow.reason, /riserva.*verificat/i);
+  const before = await readBackup(ready.host);
+  const s = await readSession(ready.host);
+  assert.ok(s.round.activeHeroId);
+  assert.ok(s.round.heroes.find((h) => h.heroId === s.round.activeHeroId).actionsUsed < 2);
+  assert.equal(s.physical.nextShadow, undefined);
+  assert.match(s.physical.shadowWarning, /benefici/);
   assert.deepEqual((await readBackup(ready.host)).payload, before.payload);
+  await endTurns(ready);
+  const ended = await readSession(ready.host);
+  assert.equal(ended.physical.shadowWarning, undefined);
+  assert.equal(ended.physical.nextShadow.enabled, false);
+  assert.match(ended.physical.nextShadow.reason, /riserva.*verificat/i);
+  const untouched = await readBackup(ready.host);
+  const response = await command(
+    ready.host,
+    ready.player,
+    { type: 'BEGIN_SHADOW', roundId: ended.round.id, agreed: true },
+    ended,
+  );
+  assert.equal(response.status, 409);
+  assert.deepEqual((await readBackup(ready.host)).payload, untouched.payload);
 });

@@ -184,7 +184,11 @@ export function createScenario(sync: () => Promise<void>, reader: CardReader) {
                 : `Avventura2 · ${activeHero.name.text} è di turno. Viaggia dalla mappa; i muri bloccano il passaggio.`
               : 'Avventura2 · allestimento completato. Scegliete il primo eroe di turno. Il seguito degli incontri richiede le proprie capacità.'
           : message;
-    if (status.textContent !== battleMessage) status.textContent = battleMessage;
+    const phaseMessage =
+      current.physical?.nextShadow?.enabled === false
+        ? 'Ombra in attesa. Leggete il motivo nella sezione del round.'
+        : battleMessage;
+    if (status.textContent !== phaseMessage) status.textContent = phaseMessage;
     root.dataset.request = q?.id ?? '';
     root.dataset.kind = q?.kind ?? '';
     element('#scenario-cards-link').hidden = !openCards;

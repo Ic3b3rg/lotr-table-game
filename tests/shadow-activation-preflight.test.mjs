@@ -33,7 +33,7 @@ const {
 );
 
 // Invented two-group encounter: a--b--c, hero at a, threat at b.
-function encounter({ forcedMove = true, reverse = false } = {}) {
+function encounter({ forcedMove = true, reverse = false, change = () => {} } = {}) {
   const source = attachActivationSource(closureFixture(), ['fixture.assets:40']);
   const first = source.assets.find((a) => a.cls === 'EnemyModel');
   first.data.Traits = 0;
@@ -63,6 +63,7 @@ function encounter({ forcedMove = true, reverse = false } = {}) {
     forcedMove ? 'invented-move' : '';
   if (!forcedMove) source.additions.pop();
   source.assets.find((a) => a.source === 'fixture.assets:51').data.MinGroupSize = 1;
+  change(source, second);
   source.assets.forEach((a) => (a.dataHash = digest(a.data)));
   const artifact = compileCombatClosure(source);
   const groups = [
@@ -190,4 +191,44 @@ test('groups with no reachable hero finish their alternatives and let the Shadow
   const completed = structuredClone(state);
   assert.equal(advanceSourceActivations(state), false);
   assert.deepEqual(state, completed);
+});
+
+function mixedShadow({ small = false, near = false, artifact = false } = {}) {
+  const state = encounter({
+    forcedMove: false,
+    change(source, second) {
+      const extra = structuredClone(source.assets.find((a) => a.source === 'fixture.assets:50'));
+      extra.source = 'fixture.assets:52';
+      extra.data._id = 2;
+      source.assets.push(extra);
+      second.data.Activations.unshift({ m_FileID: 0, m_PathID: 52 });
+      source.shadow.instructions.push({
+        ...source.shadow.instructions[0],
+        source: extra.source,
+        movement: 2,
+      });
+
+      if (small) source.assets.find((a) => a.source === 'fixture.assets:51').data.MaxGroupSize = 1;
+    },
+  });
+  if (near) state.scenario.enemies.groups[1].spaceId = 'b';
+  if (artifact) state.physical.boons = { runtimeReady: false };
+  return state;
+}
+test('Shadow checks size and reach on the same instruction without removing alternatives from the draw', () => {
+  for (const artifact of [false, true]) {
+    for (const options of [{}, { small: true, near: true }]) {
+      const state = mixedShadow({ ...options, artifact }),
+        before = structuredClone(state);
+      assert.doesNotThrow(() => preflightSourceShadow(state));
+      assert.deepEqual(state, before);
+    }
+    for (const small of [false, true]) {
+      const state = mixedShadow({ small, near: true, artifact });
+      if (small) state.scenario.enemies.groups[1].figures[1].health = 0;
+      const before = structuredClone(state);
+      assert.throws(() => preflightSourceShadow(state), /benefici/);
+      assert.deepEqual(state, before);
+    }
+  }
 });

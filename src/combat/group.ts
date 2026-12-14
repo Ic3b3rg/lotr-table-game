@@ -65,13 +65,17 @@ export function applyGroupHits(
 }
 
 /** Dependency reachability only; the complete instruction population stays unchanged. */
-export function reachableBoonKinds(a: CombatClosure, group: DeployedGroup) {
+export function reachableBoonKinds(
+  a: CombatClosure,
+  group: DeployedGroup,
+  primary?: ReadonlySet<string>,
+) {
   const { model, bonuses } = effectiveGroup(a, group);
   const size = group.figures.filter((f) => f.health > 0).length;
   return [
     ...new Set(
       model.instructions
-        .filter((i) => i.minimum <= size && i.maximum >= 1)
+        .filter((i) => i.minimum <= size && i.maximum >= 1 && (!primary || primary.has(i.source)))
         .flatMap((i) => {
           const extra = i.addition;
           if (extra?.effect.op !== 'gain-boon') return [];
@@ -84,7 +88,9 @@ export function reachableBoonKinds(a: CombatClosure, group: DeployedGroup) {
           if (
             family &&
             bonuses.every((b) => b[family] === 0) &&
-            i.damage.every((row) => row.size > size || row[family] === 0)
+            i.damage.every(
+              (row) => (primary ? row.size !== size : row.size > size) || row[family] === 0,
+            )
           )
             return [];
           return extra.effect.boon ? [extra.effect.boon] : BoonKindSchema.options;
@@ -103,9 +109,10 @@ export function preflightCombatGroup(
     custody?: BoonCustody | undefined;
     heroIds?: string[] | undefined;
   },
+  primary?: ReadonlySet<string>,
 ) {
   if (supply.artifact) {
-    const kinds = reachableBoonKinds(a, group);
+    const kinds = reachableBoonKinds(a, group, primary);
     return kinds.length
       ? boonAcquisitionProblems(supply.artifact, supply.custody ?? [], kinds, supply.heroIds)
       : [];
@@ -113,7 +120,9 @@ export function preflightCombatGroup(
   const { model } = effectiveGroup(a, group);
   const size = group.figures.filter((f) => f.health > 0).length;
   // All positive sizes reachable by the parent attack, in source order; no dependency filtering.
-  const candidates = model.instructions.filter((i) => i.minimum <= size && i.maximum >= 1);
+  const candidates = model.instructions.filter(
+    (i) => i.minimum <= size && i.maximum >= 1 && (!primary || primary.has(i.source)),
+  );
   const missing: string[] = [];
   for (const i of candidates) {
     if (i.addition?.effect.op === 'gain-boon') {

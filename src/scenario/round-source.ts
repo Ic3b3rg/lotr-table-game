@@ -10,7 +10,7 @@ import { validatePhysicalProgram } from '../physical-resolution/program';
 import { validatePhysical } from '../physical-resolution/runtime';
 import { livingEnemyGroups } from './deployment';
 import { combatArtifact, startSourceActivation, advanceCombat } from '../combat/controller';
-import { preflightCombatOperation } from '../combat/preflight';
+import { preflightCombatOperation, shadowPrimaries } from '../combat/preflight';
 import { activeCompany, activationTargets } from '../combat/movement';
 import { effectiveGroup, reachableBoonKinds } from '../combat/group';
 import { beginHeroFailure, beginThreatFailure, validateFailureParty } from './conclusion';
@@ -276,6 +276,7 @@ function initializeShadow(state: State, requestId: string) {
   round.phase = 'shadow';
   round.shadowStep = activations ? 'enemies' : 'darkness';
 }
+class ShadowBoonError extends ApiError {}
 function preflightActivations(state: State) {
   const a = combatArtifact(state),
     cap = a.source.shadow!,
@@ -289,7 +290,18 @@ function preflightActivations(state: State) {
     fail(
       'Questo terreno richiede effetti di attivazione ulteriori. Nessun effetto dell’Ombra è stato applicato.',
     );
-  const work = structuredClone(state);
+  const groups = livingEnemyGroups(state).filter((g) => g.placed && !g.exhausted);
+  const primaries = shadowPrimaries(state, a, groups);
+  // Only the exhausted flags evolve in this scan. Never copy the campaign archive on each poll.
+  const work = {
+    ...state,
+    scenario: {
+      ...sc,
+      enemies: sc.enemies
+        ? { ...sc.enemies, groups: sc.enemies.groups.map((g) => ({ ...g })) }
+        : sc.enemies,
+    },
+  };
   for (const g of livingEnemyGroups(work)) {
     if (g.logic && !(firstCombatRefreshReady(work, g) || battleLogicGroup(work, g)))
       fail(
@@ -298,55 +310,48 @@ function preflightActivations(state: State) {
     if (!g.placed || g.exhausted) continue;
     const effective = effectiveGroup(a, g);
     const size = g.figures.filter((f) => f.health > 0).length;
-    const canAttack = effective.model.instructions
-      .filter((i) => i.minimum <= size && i.maximum >= 1)
-      .some((i) =>
-        activationTargets(work, g.spaceId, i.activation!, null, effective.ranged ? 1 : 0).some(
-          (p) => p.branch === 'primary',
-        ),
-      );
+    const canAttack = primaries
+      ? primaries.get(g.id)!.size > 0
+      : effective.model.instructions
+          .filter((i) => i.minimum <= size && i.maximum >= 1)
+          .some((i) =>
+            activationTargets(work, g.spaceId, i.activation!, null, effective.ranged ? 1 : 0).some(
+              (p) => p.branch === 'primary',
+            ),
+          );
     if (!canAttack) {
       g.exhausted = true;
       continue;
     }
     for (const h of activeCompany(work)) {
-      const missing = preflightCombatOperation(work, a, g, h.heroId, 'activation');
+      const missing = preflightCombatOperation(
+        work,
+        a,
+        g,
+        h.heroId,
+        'activation',
+        primaries?.get(g.id),
+      );
+      if (missing.includes('boon-quantities-57') || missing.includes('boon-supply-exhaustion-rule'))
+        throw new ShadowBoonError(
+          409,
+          'ROUND_SOURCE_CAPABILITY',
+          'Una possibile attivazione richiede benefici la cui riserva non è verificata o sufficiente. Nessun movimento, carta, tick o minaccia è stato applicato.',
+        );
       if (missing.length)
         fail(
-          missing.includes('boon-quantities-57')
-            ? 'Una possibile attivazione richiede l’acquisizione di benefici la cui riserva non è verificata. Nessun movimento, carta, tick o minaccia è stato applicato.'
-            : 'Una possibile conseguenza dell’attivazione non è ancora disponibile. Nessun effetto dell’Ombra è stato applicato.',
+          'Una possibile conseguenza dell’attivazione non è ancora disponibile. Nessun effetto dell’Ombra è stato applicato.',
         );
     }
     g.exhausted = true;
   }
   if (state.physical?.boons) {
-    const groups = livingEnemyGroups(state).filter((g) => g.placed && !g.exhausted);
     const heroes = activeCompany(state).map((h) => h.heroId);
-    const forcedMoves = groups.some((g) =>
-      effectiveGroup(a, g).model.instructions.some(
-        (i) =>
-          i.minimum <= g.figures.filter((f) => f.health > 0).length &&
-          i.maximum >= 1 &&
-          i.addition?.effect.op === 'move-pair-toward-threat',
-      ),
-    );
+    const forcedMoves = !primaries;
     const requests: BoonRequest[] = groups.flatMap((g) => {
-      const effective = effectiveGroup(a, g),
-        size = g.figures.filter((f) => f.health > 0).length;
-      const candidates = effective.model.instructions.filter(
-        (i) => i.minimum <= size && i.maximum >= 1,
-      );
-      const kinds = reachableBoonKinds(a, g);
-      const reaches =
-        forcedMoves ||
-        candidates.some((i) =>
-          activationTargets(state, g.spaceId, i.activation!, null, effective.ranged ? 1 : 0).some(
-            (p) => p.branch === 'primary',
-          ),
-        );
+      const kinds = reachableBoonKinds(a, g, primaries?.get(g.id));
       // Forced moves can also provoke groups; each hero can hold only one copy.
-      return kinds.length && reaches
+      return kinds.length
         ? Array.from({ length: forcedMoves ? heroes.length : 1 }, () => ({ heroes, kinds }))
         : [];
     });
@@ -356,10 +361,47 @@ function preflightActivations(state: State) {
       requests,
     );
     if (missing.length)
-      fail(
+      throw new ShadowBoonError(
+        409,
+        'ROUND_SOURCE_CAPABILITY',
         'La continuazione può esaurire la riserva verificata di un beneficio, senza una regola attestata per l’esaurimento. Nessun effetto dell’Ombra è stato applicato.',
       );
   }
+}
+
+/** Advisory only: this position can still change. Do not select an instruction,
+ * simulate end-turn cards or publish any details from future choices. */
+export function shadowWarning(state: State) {
+  const sc = state.scenario;
+  if (
+    !sc?.pack.manifest.combat?.source.shadow ||
+    !sc.rounds ||
+    sc.conclusion ||
+    sc.battle ||
+    sc.journeyStartup ||
+    sc.phase !== 'action' ||
+    state.round?.phase !== 'action' ||
+    state.round.heroes.every((h) => h.turnEnded) ||
+    !state.journey ||
+    !state.physical?.cycle ||
+    state.physical.snapshot.active ||
+    sc.pending ||
+    state.combat?.active ||
+    state.combat?.operation ||
+    state.physical.cycle.pending ||
+    state.physical.snapshot.lastStand?.lossDue ||
+    defeatedHeroes(state).length ||
+    !livingEnemyGroups(state).some((g) => g.placed && !g.exhausted)
+  )
+    return undefined;
+  try {
+    preflightActivations(state);
+  } catch (e) {
+    if (!(e instanceof ApiError)) throw e;
+    if (e instanceof ShadowBoonError)
+      return 'Con le posizioni attuali un nemico può richiedere benefici non disponibili. Prima di chiudere i turni, controllate i nemici pronti e valutate se potete allontanarvi o metterli fuori gioco.';
+  }
+  return undefined;
 }
 
 /** Read-only availability: exposes a known blocker, never a future instruction or draw. */

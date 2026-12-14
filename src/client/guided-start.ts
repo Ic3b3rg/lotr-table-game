@@ -568,6 +568,16 @@ export function createGuidedStart(sync: () => Promise<void>) {
         label = q ? 'Completa l’allestimento' : 'Apri il turno';
         topic = startup ? 'startup' : 'turn';
       }
+      if (session.physical?.shadowWarning) {
+        message += ' ' + session.physical.shadowWarning;
+      }
+      if (session.physical?.nextShadow?.enabled === false) {
+        heading = 'Ombra in attesa';
+        message = session.physical.nextShadow.reason ?? 'Il tavolo ha salvato i progressi.';
+        target = '#rounds';
+        label = 'Controlla il blocco';
+        topic = 'shadow';
+      }
       if (session.scenario?.conclusion) {
         const conclusion = session.scenario.conclusion;
         heading =

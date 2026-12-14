@@ -417,6 +417,7 @@ export const PhysicalViewSchema = z.strictObject({
     )
     .max(1)
     .optional(),
+  shadowWarning: z.string().max(500).optional(),
   nextShadow: z
     .strictObject({ enabled: z.boolean(), reason: z.string().max(2000).nullable() })
     .optional(),
