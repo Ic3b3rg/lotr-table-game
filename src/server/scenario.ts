@@ -10,7 +10,12 @@ import type { State } from './state';
 import { loadScenarioPack, validateScenarioBinding } from '../scenario/pack';
 import { beginScenario, resumeScenario } from '../scenario/runtime';
 import { ApiError } from './errors';
-import { needsPhysical, loadPhysicalSource, requireLinkedTitle } from '../scenario/physical';
+import {
+  needsPhysical,
+  loadPhysicalSource,
+  requireBoonSource,
+  requireLinkedTitle,
+} from '../scenario/physical';
 import { initializeOriginalCycle } from './physical-cycle';
 import { requiresProvocation } from '../scenario/deployment';
 import { validateFailureParty, answerCampaign } from '../scenario/conclusion';
@@ -92,6 +97,7 @@ function startupMaterials(
       );
   }
   requireLinkedTitle(parsed.pack, physical?.raw);
+  requireBoonSource(parsed.pack, physical);
   try {
     validateStartupPreparationSource(parsed.pack, state.content, physical?.fronts);
   } catch {

@@ -109,6 +109,24 @@ export function loadLastStandSource(path: string, raw: unknown) {
     );
   }
 }
+export function requireBoonSource(
+  pack: ScenarioPack,
+  source?: ReturnType<typeof loadPhysicalSource>,
+) {
+  if (!pack.manifest.boons) return;
+  if (!source?.boons || source.boons.fingerprint !== pack.manifest.boons.fingerprint)
+    throw new ApiError(
+      409,
+      'BOON_SOURCE_REQUIRED',
+      'Le regole verificate dei benefici non sono disponibili per questo avvio. Controllate physical-boons.json sul PC.',
+    );
+  if (source.fronts?.rawFingerprint !== source.boons.rawFingerprint)
+    throw new ApiError(
+      409,
+      'BOON_SOURCE_REQUIRED',
+      'Mancano i fronti corrispondenti al catalogo dei benefici. Controllate physical-fronts.json sul PC.',
+    );
+}
 export function initializeScenarioPhysical(
   state: State,
   startSpaceId: string,
@@ -127,12 +145,7 @@ export function initializeScenarioPhysical(
   const sc = state.scenario!;
   validateStartupPreparationSource(sc.pack, state.content, source.fronts);
   requireLinkedTitle(sc.pack, source.raw);
-  if (sc.pack.manifest.boons && source.boons?.fingerprint !== sc.pack.manifest.boons.fingerprint)
-    throw new ApiError(
-      409,
-      'BOON_SOURCE_REQUIRED',
-      'Le regole verificate dei benefici non sono disponibili per questo avvio. Occorrono i dati corrispondenti prima di iniziare.',
-    );
+  requireBoonSource(sc.pack, source);
   state.physical = freezePhysical(
     source.raw,
     {

@@ -63,14 +63,37 @@ test('real combat controller acquires once through the ordinary ledger with rece
   assert.equal((await readSession(ready.host)).combat.current, null);
 });
 
+function withActivations(src, pack, frozen) {
+  attachActivationSource(src, [
+    ...new Set(frozen.mapGeneration.projection.spaces.map((s) => s.tileSource)),
+  ]);
+  src.shadow.controller = { ...src.shadow.controller, ...pack.manifest.rounds.controller };
+  attachActivationThreshold(src, pack);
+}
+
+test('explicit counts let the same party begin Shadow with a frozen supply', async (t) => {
+  const counts = { determined: 3, emboldened: 4, hidden: 8 };
+  const ready = await readyBoonCombat(t, false, withActivations, counts);
+  const before = await readBackup(ready.host);
+  const physical = before.payload.state.physical;
+  assert.equal(physical.heroes.length, 2);
+  assert.deepEqual(physical.boons.stock.quantities, counts);
+  assert.equal((await readSession(ready.host)).physical.shadowWarning, undefined);
+  await endTurns(ready);
+  const ended = await readSession(ready.host);
+  assert.equal(ended.physical.nextShadow.enabled, true, ended.physical.nextShadow.reason);
+  const response = await command(
+    ready.host,
+    ready.player,
+    { type: 'BEGIN_SHADOW', roundId: ended.round.id, agreed: true },
+    ended,
+  );
+  assert.equal(response.status, 200, await response.text());
+  assert.deepEqual((await readBackup(ready.host)).payload.state.physical.boons, physical.boons);
+});
+
 test('unverified source stock exposes the known next-Shadow blocker without spending, drawing or changing a payload', async (t) => {
-  const ready = await readyBoonCombat(t, false, (src, pack, frozen) => {
-    attachActivationSource(src, [
-      ...new Set(frozen.mapGeneration.projection.spaces.map((s) => s.tileSource)),
-    ]);
-    src.shadow.controller = { ...src.shadow.controller, ...pack.manifest.rounds.controller };
-    attachActivationThreshold(src, pack);
-  });
+  const ready = await readyBoonCombat(t, false, withActivations);
   const before = await readBackup(ready.host);
   const s = await readSession(ready.host);
   assert.ok(s.round.activeHeroId);

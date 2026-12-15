@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
+import { writeFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readyScenario, startScenario } from './scenario-helper.mjs';
 import { reachPhysical } from './physical-helper.mjs';
@@ -97,9 +97,37 @@ test('a declared boon capability with a missing artifact refuses startup with a 
     join(ready.host.dataDir, 'physical-fronts.json'),
     JSON.stringify(compilePhysicalFronts(f.raw, f.ir, f.catalog)),
   );
+  const plan = await (await ready.host.request('/api/scenario-plan')).json();
+  assert.equal(plan.available, false);
+  assert.match(plan.reason, /benefici/);
   const before = await readBackup(ready.host),
     response = await startScenario(ready.host, ready.player);
   assert.equal(response.status, 409);
   assert.equal((await response.json()).error.code, 'BOON_SOURCE_REQUIRED');
+  assert.deepEqual((await readBackup(ready.host)).payload, before.payload);
+});
+
+test('the plan rejects stale or missing fronts and becomes available when the matching file arrives', async (t) => {
+  const f = boonFixture(),
+    a = compileBoons(f.raw, f.boonInput);
+  const ready = await readyScenario(t, (pack) => {
+    pack.manifest.scope = 'synthetic-physical-p1';
+    pack.manifest.boons = { version: a.version, fingerprint: a.fingerprint };
+  });
+  const put = (file, data) => writeFile(join(ready.host.dataDir, file), JSON.stringify(data));
+  const offer = async () => (await ready.host.request('/api/scenario-plan')).json();
+  const before = await readBackup(ready.host);
+  await put('physical-content.json', f.raw);
+  await put('physical-boons.json', a);
+  const stale = boonFixture(false);
+  await put('physical-fronts.json', compilePhysicalFronts(stale.raw, stale.ir, stale.catalog));
+  const invalid = await offer();
+  assert.equal(invalid.available, false);
+  assert.match(invalid.reason, /physical-fronts/);
+  assert.equal((await startScenario(ready.host, ready.player)).status, 409);
+  await unlink(join(ready.host.dataDir, 'physical-fronts.json'));
+  assert.equal((await offer()).available, false);
+  await put('physical-fronts.json', compilePhysicalFronts(f.raw, f.ir, f.catalog));
+  assert.equal((await offer()).available, true);
   assert.deepEqual((await readBackup(ready.host)).payload, before.payload);
 });
