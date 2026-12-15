@@ -79,3 +79,6 @@ a tre eroi, verificato lo stesso catalogo al campo (revisione 110) e
 completato il primo movimento nella seconda avventura (revisione 138).
 Chrome senza finestre ha chiuso i cinque contesti, incluso il recupero del
 secondo posto. Non sono stati usati dispositivi fisici.
+
+La [prova con i materiali originali](original-clue-to-camp.md) segue una
+copia dalla riserva alla custodia e alla restituzione durante la partita.

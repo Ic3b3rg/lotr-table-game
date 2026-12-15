@@ -1,5 +1,7 @@
 # Ripresa UI degli indizi — #89
 
+> Prova storica. La [successiva verifica con riserva confermata](../testing/original-clue-to-camp.md) ha completato un indizio originale e raggiunto il campo.
+
 Base `a96b0711bb8ea82355fac306029b5f11039e59e8`, schema16.
 Contratto: [issue89](https://github.com/Ic3b3rg/lotr-table-game/issues/89),
 [spec/piano residui](../planning/clue-ui-acceptance.md),
@@ -7,7 +9,7 @@ Contratto: [issue89](https://github.com/Ic3b3rg/lotr-table-game/issues/89),
 ADR2–3. Esecuzione personale nel checkout assegnato; review Standards/Spec
 e integrazione spettano al root.
 
-**Il minimo originale UI di89 non è raggiunto.** Nessun incontro-indizio è
+**In questo episodio il minimo UI di #89 era ancora da raggiungere.** Nessun incontro-indizio è
 stato impegnato o completato; nessun evento di indizio ha aggiornato il
 principale. Il contatore resta3. Due indizi sono stati rivelati e
 ispezionati gratuitamente dalla casella adiacente. Tre indizi,
