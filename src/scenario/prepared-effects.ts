@@ -27,6 +27,27 @@ export function validatePreparedPolicies(pack: ScenarioPack, content: State['con
     );
   }
 }
+// Only spatial physical continuations run FrontRuntime.afterPrepare. The
+// legacy Scout handler must still refuse effects it cannot execute itself.
+export function requirePhysicalPreparation(state: State, copy: string) {
+  const pack = state.scenario!.pack;
+  const id = definitionId(copy);
+  const trigger = pack.preparedEffects?.find((p) => p.skillId === id);
+  if (
+    trigger?.effect === 'requires-capability' &&
+    trigger.capability === 'faceup-fear-flip' &&
+    state.physical?.version === 3 &&
+    state.physical.fronts?.artifact.policies.some(
+      (policy) =>
+        policy.kind === 'skill' &&
+        policy.id === id &&
+        policy.definitionHash === trigger.cardHash &&
+        policy.effects.some((e) => e.op === 'after-prepare-flip-fear'),
+    )
+  )
+    return;
+  requirePreparedCapability(pack, copy);
+}
 export function requirePreparedCapability(pack: ScenarioPack, copy: string | null) {
   if (!copy) return;
   const p = pack.preparedEffects?.find((p) => p.skillId === definitionId(copy));

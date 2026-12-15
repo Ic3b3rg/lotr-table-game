@@ -275,3 +275,46 @@ test('the zero-count inspiration outcome resets an exhausted skill deck before t
   f.answer({ kind: 'ack' });
   assert.equal(f.i.stopped, true);
 });
+
+test('search can prepare a matching fear-flip skill and returns with the actual fear facedown', () => {
+  const f = searchRuntime({
+    role: 'challenge',
+    success: 1,
+    fate: 0,
+    edit(raw, pack) {
+      for (const h of raw.catalog.heroes) Object.assign(h.stats, { damage: 20, fear: 20 });
+      for (const d of raw.ir.definitions.filter((d) => d.cardId.includes('fear')))
+        d.body = [{ op: 'keep-faceup' }];
+      pack.preparedEffects = [];
+      for (const card of raw.catalog.skills) {
+        pack.preparedEffects.push({
+          skillId: card.id,
+          cardHash: hash(card),
+          effect: 'requires-capability',
+          capability: 'faceup-fear-flip',
+        });
+        raw.ir.policies.push({
+          kind: 'skill',
+          id: card.id,
+          definitionHash: hash(card),
+          source: { sourceId: 'invented', locator: 'invented preparation' },
+          effects: [{ op: 'after-prepare-flip-fear' }],
+        });
+      }
+    },
+  });
+  const fear = priorSuffering(f, 'fear', 'faceup');
+  assert.ok(f.physical.snapshot.resolution.faceup.includes(fear));
+  f.commit();
+  for (const option of ['reveal', 'resolve', 'prepare-discard'])
+    f.answer({ kind: 'physical-choice', option });
+  const copy = f.physical.snapshot.active.options[0].id;
+  f.answer({ kind: 'physical-select', ids: [copy] });
+  if (f.physical.snapshot.active?.mode === 'select')
+    f.answer({ kind: 'physical-select', ids: [fear] });
+  assert.ok(f.state.preparation.heroes[0].prepared.includes(copy));
+  assert.deepEqual(f.physical.snapshot.areas[0].fear, [fear]);
+  assert.ok(!f.physical.snapshot.resolution.faceup.includes(fear));
+  f.answer({ kind: 'ack' });
+  assert.equal(f.sc.play.attempts[0].returned, true);
+});

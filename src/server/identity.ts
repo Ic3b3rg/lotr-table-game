@@ -39,11 +39,16 @@ export function joinPlayer(store: Store, body: z.infer<typeof JoinSchema>) {
       );
     if (state.players.some((player) => player.recoveryHash === recoveryHash))
       throw new ApiError(409, 'CODE_IN_USE', 'Usa un nuovo codice personale per un nuovo posto.');
-    if (state.players.length >= (state.group?.expectedPlayers ?? 5))
+    if (
+      state.players.length >=
+      (store.generator.fixed?.company.length ?? state.group?.expectedPlayers ?? 5)
+    )
       throw new ApiError(
         409,
         'TABLE_FULL',
-        'Tutti i posti previsti sono occupati. Recupera il tuo posto, oppure concordate un gruppo più grande prima di preparare.',
+        store.generator.fixed
+          ? 'I tre posti sono occupati. Per rientrare usa il tuo codice personale.'
+          : 'Tutti i posti previsti sono occupati. Recupera il tuo posto, oppure concordate un gruppo più grande prima di preparare.',
       );
     const player = { id: randomUUID(), name: body.name, recoveryHash, requestId: body.requestId };
     state.players.push(player);
@@ -65,9 +70,9 @@ export function recoverPlayer(store: Store, code: string, generation: string) {
   return publicPlayer(player);
 }
 
-function signature(store: Store, playerId: string) {
+function signature(store: Store, playerId: string, generation = store.identities().generation) {
   return createHmac('sha256', store.cookieSecret)
-    .update(`${store.read().generation}:${playerId}`)
+    .update(`${generation}:${playerId}`)
     .digest('base64url');
 }
 
@@ -80,7 +85,11 @@ export function setIdentity(res: ServerResponse, store: Store, player: Player) {
   );
 }
 
-export function identity(req: IncomingMessage, store: Store): Player | null {
+export function identity(
+  req: IncomingMessage,
+  store: Store,
+  table = store.identities(),
+): Player | null {
   const value = req.headers.cookie
     ?.split(';')
     .map((part) => part.trim())
@@ -88,9 +97,9 @@ export function identity(req: IncomingMessage, store: Store): Player | null {
     ?.slice('lotr-seat='.length);
   const [id, supplied] = value?.split('.') ?? [];
   if (!id || !supplied) return null;
-  const player = store.read().players.find((player) => player.id === id);
+  const player = table.players.find((player) => player.id === id);
   if (!player) return null;
-  const expected = signature(store, id);
+  const expected = signature(store, id, table.generation);
   const suppliedBytes = Buffer.from(supplied);
   const expectedBytes = Buffer.from(expected);
   if (

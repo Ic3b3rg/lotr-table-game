@@ -1,3 +1,4 @@
+import { checkFixedCompany, type FixedCompany } from './fixed-journey';
 import { existsSync, statSync } from 'node:fs';
 import { randomInt, randomUUID } from 'node:crypto';
 import { Worker } from 'node:worker_threads';
@@ -39,6 +40,7 @@ export class MapGenerationService {
   constructor(
     private store: Store,
     readonly path: string,
+    readonly fixed?: FixedCompany,
   ) {}
   get configured() {
     return Boolean(process.env.LOTR_GENERATOR_PACK) || existsSync(this.path);
@@ -63,6 +65,9 @@ export class MapGenerationService {
   offer(state: State): GenerationOffer {
     const g = state.mapGeneration;
     const base = {
+      ...(!g && this.fixed
+        ? { company: this.fixed.company.map(({ heroId, roleId }) => ({ heroId, roleId })) }
+        : {}),
       packFingerprint: null,
       contextFingerprint: null,
       jobId: null,
@@ -119,14 +124,19 @@ export class MapGenerationService {
     if (!this.configured || this.isLegacy(state))
       return { ...base, kind: 'legacy', message: 'Questo tavolo usa il percorso precedente.' };
     try {
+      if (this.fixed) checkFixedCompany(state, this.fixed);
       const pack = this.pack(),
         context = deriveContext(pack, state);
+      if (this.fixed && digest(pack) !== this.fixed.packFingerprint)
+        throw Error('Generatore cambiato.');
       return {
         ...base,
         kind: 'ready',
         packFingerprint: digest(pack),
         contextFingerprint: digest(context),
-        message: 'I mazzi sono pronti. Concordate la creazione della mappa per questa compagnia.',
+        message: this.fixed
+          ? 'Mazzi pronti. Create la mappa prestabilita per questa compagnia. Le carte sono mescolate per questa partita.'
+          : 'I mazzi sono pronti. Concordate la creazione della mappa per questa compagnia.',
       };
     } catch {
       return {
@@ -171,7 +181,19 @@ export class MapGenerationService {
           'MAP_ALREADY_REQUESTED',
           'La mappa è già stata richiesta o il tavolo ha già iniziato un altro percorso.',
         );
-      const seed = command.requestedSeed ?? randomInt(-2147483648, 2147483648);
+      if (this.fixed) {
+        checkFixedCompany(state, this.fixed);
+        if (
+          this.fixed.packFingerprint !== digest(pack) ||
+          (command.requestedSeed !== undefined && command.requestedSeed !== this.fixed.seed)
+        )
+          throw new ApiError(
+            409,
+            'GENERATION_CONTEXT_CHANGED',
+            'Questa avventura richiede la mappa concordata.',
+          );
+      }
+      const seed = this.fixed?.seed ?? command.requestedSeed ?? randomInt(-2147483648, 2147483648);
       state.mapGeneration = {
         status: 'pending',
         job: {

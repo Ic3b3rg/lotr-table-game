@@ -28,6 +28,12 @@ test('validated Store reads are isolated and revalidate any persisted state or r
   t.after(() => store.close());
   const original = store.read(),
     again = store.read();
+  const session = store.sessionJson(),
+    identities = store.identities();
+  assert.equal(JSON.parse(session).revision, original.revision);
+  assert.deepEqual(Object.keys(identities.players[0]).sort(), ['id', 'name']);
+  identities.players[0].name = 'changed';
+  assert.equal(store.identities().players[0].name, original.players[0].name);
   again.preparation.heroes[0].inspiration = 99;
   assert.deepEqual(store.read(), original, 'a caller cannot mutate the saved validation result');
   const db = new DatabaseSync(join(ready.host.dataDir, 'session.sqlite'));
@@ -36,6 +42,7 @@ test('validated Store reads are isolated and revalidate any persisted state or r
   const changed = JSON.parse(raw);
   changed.physical.snapshot.resolution.faceup = [];
   db.prepare('UPDATE session SET data=? WHERE id=1').run(JSON.stringify(changed));
+  assert.throws(() => store.sessionJson());
   assert.throws(() => store.read(), 'changed state must replay again');
   db.prepare('UPDATE session SET data=? WHERE id=1').run(raw);
   assert.deepEqual(store.read(), original);
@@ -44,6 +51,7 @@ test('validated Store reads are isolated and revalidate any persisted state or r
     '0'.repeat(64),
     row.request_id,
   );
+  assert.throws(() => store.sessionJson());
   assert.throws(
     () => store.read(),
     'changed receipts must replay again even when state bytes match',

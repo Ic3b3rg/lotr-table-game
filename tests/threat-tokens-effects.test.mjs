@@ -1,3 +1,4 @@
+import { hash } from './fixtures/map-freeze.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { threatTokenRuntime, finishThreatTest } from './threat-tokens-runtime-helper.mjs';
@@ -97,5 +98,50 @@ test('all future preparation candidates are checked, including another owner and
       (e) => e.code === 'SCENARIO_PHYSICAL_CAPABILITY',
     );
     assert.deepEqual(f.state, before);
+  }
+});
+
+test('a teammate’s fear flip is supported only by its own matching physical policy', () => {
+  for (const mode of ['missing', 'wrong effect', 'wrong card', 'matched']) {
+    const f = threatTokenRuntime({
+      edit: (raw, pack) => {
+        const card = raw.catalog.skills.find((c) => c.id === 'hero-2-skill-5');
+        const definitionHash = hash(card);
+        pack.preparedEffects = [
+          {
+            skillId: card.id,
+            cardHash: mode === 'wrong card' ? 'e'.repeat(64) : definitionHash,
+            effect: 'requires-capability',
+            capability: 'faceup-fear-flip',
+          },
+        ];
+        if (mode !== 'missing')
+          raw.ir.policies.push({
+            kind: 'skill',
+            id: card.id,
+            definitionHash,
+            source: { sourceId: 'invented', locator: 'invented preparations' },
+            effects: [
+              {
+                op:
+                  mode === 'wrong effect' ? 'after-prepare-inspiration' : 'after-prepare-flip-fear',
+              },
+            ],
+          });
+      },
+    });
+    const before = structuredClone(f.state);
+    if (mode === 'matched') {
+      f.commit();
+      assert.equal(f.state.round.heroes[0].actionsUsed, 1);
+      finishThreatTest(f);
+      assert.equal(f.sc.pending.kind, 'message');
+    } else {
+      assert.throws(
+        () => f.commit(),
+        (e) => e.code === 'SCENARIO_PHYSICAL_CAPABILITY',
+      );
+      assert.deepEqual(f.state, before);
+    }
   }
 });

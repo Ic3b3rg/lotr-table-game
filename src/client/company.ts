@@ -102,7 +102,12 @@ export function createCompany(sync: () => Promise<void>) {
     ) {
       const nextKey = `${session.generation}:${session.catalog?.id ?? ''}`;
       if (key !== nextKey && !loading) void load(session);
-      preparation.update(session, location.pathname === '/join' ? player : null, catalog);
+      preparation.update(
+        session,
+        location.pathname === '/join' ? player : null,
+        catalog,
+        generationOffer.company,
+      );
       combat.update(session, location.pathname === '/join' ? player : null, catalog);
       rounds.update(session, location.pathname === '/join' ? player : null, catalog);
       journeyMap.update(session, location.pathname === '/join' ? player : null, catalog);

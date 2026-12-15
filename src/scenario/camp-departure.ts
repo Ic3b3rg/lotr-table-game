@@ -1,3 +1,6 @@
+import type { BoonArtifact } from '../shared/boons';
+import type { ScenarioPack } from '../shared/scenario';
+import { validateBoonArtifact } from '../physical-resolution/boon-program';
 import type { State } from '../server/state';
 import type { CampDeckSource } from '../camp-decks/model';
 import {
@@ -24,6 +27,13 @@ import { archiveDomain, activateEpisode, validateEpisodeState } from '../server/
 import { validateBattleCombatSource } from './battle-combat';
 import { validateBattleRoundsSource, battleRoundsPack } from './battle-rounds';
 
+// The three audited base-box records intentionally have sparse or repeated sizes.
+// GetCost returns the first matching row or -1. Never normalize another table by shape.
+const irregularBonusRecords = new Set([
+  '34ad07a9603a5b50aa9d6dff1c0e292c4df3b40a1d714c17bc650cba9248fdda',
+  'e3dca26c35f93ba84a336286740ef217b6b60ee86c6f3af36da63bcc28316188',
+  '0857481de764361a159f8ce4e0ee55e93e4bedba6f28f9e3e1fb97bc02345c15',
+]);
 let sourceCache: { key: string; result: ReturnType<typeof compileDepartureSource> } | undefined;
 /** Never opens paths, programs or seeds supplied by a caller. Cache only complete content, not headers. */
 export function validateCampDepartureSource(raw: unknown) {
@@ -171,6 +181,8 @@ function compileDepartureSource(raw: unknown) {
     for (const source of model.bonuses) {
       const bonus = deployment.compiled.bonuses.find((b) => b.source === source)!;
       if (bonus.unsupported) continue; // The source excludes these for the selected language.
+      const record = deployment.source.assets.find((a) => a.source === source)!;
+      if (s.quantities.status === 'verified' && irregularBonusRecords.has(digest(record))) continue;
       invariant(
         new Set(bonus.costs.map((row) => row.size)).size === bonus.costs.length &&
           model.costs.every((row) => bonus.costs.some((cost) => cost.size === row.size)),
@@ -293,6 +305,28 @@ export function projectCampDeckSource(state: State, cap: DepartureCapability): C
     choices: structuredClone(prep.heroes),
   };
 }
+export function verifyDepartureStock(
+  pack: ScenarioPack,
+  physical: { raw: unknown; boons?: BoonArtifact | null | undefined } | undefined | null,
+  quantities: DepartureCapability['quantities'],
+) {
+  if (quantities.status === 'invented' && quantities.values.every((n) => n !== null)) return;
+  const artifact = physical?.boons;
+  invariant(
+    quantities.status === 'verified' &&
+      physical &&
+      artifact?.runtimeReady &&
+      artifact.stock.quantities,
+    'Quantità57 non verificate: partenza bloccata prima di carte, reset ed entropia.',
+  );
+  validateBoonArtifact(physical.raw, artifact);
+  const { determined, emboldened, hidden } = artifact.stock.quantities;
+  invariant(
+    pack.manifest.boons?.fingerprint === artifact.fingerprint &&
+      digest(quantities.values) === digest([determined, emboldened, hidden]),
+    'I conteggi dei benefici non corrispondono alla riserva salvata.',
+  );
+}
 function preflight(state: State, raw: unknown) {
   const c = state.scenario?.conclusion;
   invariant(
@@ -326,10 +360,7 @@ function preflight(state: State, raw: unknown) {
     c.nextAdventureId === s.target.id && c.campaign.next?.source === s.target.model,
     'Destinazione diversa dalla campagna.',
   );
-  invariant(
-    s.quantities.status === 'invented' && s.quantities.values.every((n) => n !== null),
-    'Quantità57 non verificate: partenza bloccata prima di carte, reset ed entropia.',
-  );
+  verifyDepartureStock(sc.pack, state.physical, s.quantities);
   invariant(
     c.campaign.preparation.heroes.every(
       (h) => h.confirmedRevision !== null && h.summaryHash === digest(h.recipe) && !h.recipe.gate,

@@ -125,7 +125,11 @@ async function installStory(s) {
   if (failure)
     for (const d of fronts.definitions.filter((d) => d.cardId.includes('fear')))
       d.body = [{ op: 'keep-faceup' }];
-  attachDeparture(pack, catalog, physical, fronts);
+  const departure = attachDeparture(pack, catalog, physical, fronts);
+  if (ownerStock) {
+    const { determined, emboldened, hidden } = ownerStock.boons.stock.quantities;
+    departure.quantities = { status: 'verified', values: [determined, emboldened, hidden] };
+  }
   await install('physical-fronts', compilePhysicalFronts(physical, fronts, catalog));
   await install('physical-last-stand', compileLastStand(physical, inventedLastStand(physical)));
   sealLair(pack);

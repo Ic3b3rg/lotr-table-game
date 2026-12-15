@@ -14,6 +14,10 @@ The startup has sixteen instructions. The introduction is the distinct state9 me
 
 Deployment must use the target AdventureModel and its attested zero global filter, with complete nonduplicated costs for every reachable model/bonus size. The original `EnemyGroup.GetEligibleBonuses` language predicate excludes a bonus marked unsupported for the active language; its source record remains in the full compiled closure. This existing source eligibility rule does not replace the gate for missing execution capability or permit a reduced substitute pool.
 
+### Follow-up for #33
+
+The restrictions above describe #132. New personal tables may use verified owner counts. The host checks the ordered tuple against the physical program and its frozen fingerprint both before startup and before departure. The original unverified saves stay unchanged. For verified deployments, three exact base-box bonus source records use first-match cost lookup and the original missing-size sentinel. All other reachable cost tables retain the completeness and uniqueness checks. See [the fresh table verification](../development/fresh-table.md).
+
 ## Episodes and durable ledger
 
 Schema31 adds nonrecursive archived game domains, excluding session identity/recovery secrets. The new physical cycle's version3 seed holds the ordinary departure intent, actor/request, frozen entropy and source/archive pins; its records hold setup and ordinary commands. No parallel journal or nested State copies. Replay validates A1 with its unchanged validators, reprojects departure from that verified camp, reproduces composition/cleanup/new physical origin, then executes every A2 command and compares full domains and receipts. Re-signing two coherent output histories cannot replace this derivation. Historical schemas1–30 migrate structurally only; new forms at actual schema locations disguised as old are rejected, while unrelated dictionary keys remain data.

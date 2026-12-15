@@ -20,7 +20,7 @@ let refreshing: Promise<void> | null = null;
 let invitationUpdatedAt = 0;
 const personalController = personal ? personalView(sync) : null;
 const demoController = demoView(sync);
-const backupController = backupView(sync);
+const backupController = backupView(() => sync(true));
 const companyController = createCompany(() => sync(true));
 const guidedController = createGuidedStart(() => sync(true));
 
@@ -92,7 +92,7 @@ function sync(fresh = false): Promise<void> {
         setConnection(true);
       }
     } catch {
-      setConnection(false);
+      if (!backupController.restoring) setConnection(false);
     } finally {
       refreshing = null;
     }
@@ -100,7 +100,7 @@ function sync(fresh = false): Promise<void> {
   return refreshing;
 }
 async function poll() {
-  await sync();
+  if (!backupController.restoring) await sync();
   setTimeout(poll, 1000);
 }
 

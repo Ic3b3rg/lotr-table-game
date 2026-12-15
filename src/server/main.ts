@@ -54,8 +54,8 @@ const server = createServer(async (req, res) => {
   headers(res);
   try {
     const host = req.headers.host ?? '';
-    const session = publicSession(store.read());
-    const lanAddresses = addresses(port, session.id, config.bind);
+    const table = store.identities();
+    const lanAddresses = addresses(port, table.id, config.bind);
     const servedHosts =
       config.bind === '0.0.0.0'
         ? ['127.0.0.1', 'localhost', ...lanAddresses.map((item) => item.address)]
@@ -73,11 +73,15 @@ const server = createServer(async (req, res) => {
       (url.pathname === '/api/players' || url.pathname === '/api/recover')
     )
       limitRecovery(req.socket.remoteAddress ?? 'unknown');
-    if (req.method === 'GET' && url.pathname === '/api/session') return json(res, session);
+    if (req.method === 'GET' && url.pathname === '/api/session') {
+      const body = store.sessionJson();
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      return res.end(body);
+    }
     if (req.method === 'GET' && url.pathname.startsWith('/api/private/looks/')) {
       res.setHeader('cache-control', 'no-store');
       res.setHeader('vary', 'Cookie');
-      const player = identity(req, store);
+      const player = identity(req, store, table);
       if (!player)
         throw new ApiError(401, 'SEAT_REQUIRED', 'Entra o recupera il tuo posto per leggere.');
       return json(
@@ -134,11 +138,14 @@ const server = createServer(async (req, res) => {
     }
     const canManageBackups = () =>
       Boolean(
-        identity(req, store) ||
+        identity(req, store, table) ||
           (req.socket.remoteAddress && req.socket.remoteAddress === req.socket.localAddress),
       );
     if (req.method === 'GET' && url.pathname === '/api/me')
-      return json(res, { player: identity(req, store), canManageBackups: canManageBackups() });
+      return json(res, {
+        player: identity(req, store, table),
+        canManageBackups: canManageBackups(),
+      });
     if (req.method === 'GET' && url.pathname === '/api/host')
       return json(res, { addresses: lanAddresses, isLoopbackOnly: config.bind.startsWith('127.') });
     if (req.method === 'GET' && url.pathname === '/api/qr') {
@@ -168,7 +175,7 @@ const server = createServer(async (req, res) => {
       return json(res, { player });
     }
     if (req.method === 'POST' && url.pathname === '/api/commands') {
-      const player = identity(req, store);
+      const player = identity(req, store, table);
       if (!player)
         throw new ApiError(401, 'SEAT_REQUIRED', 'Entra o recupera il tuo posto per continuare.');
       const command = await input(req, CommandSchema);

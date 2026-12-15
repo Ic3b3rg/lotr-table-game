@@ -1,3 +1,5 @@
+import { verifyDepartureStock } from '../scenario/camp-departure';
+import { bindFixedJourney, loadFixedJourney } from '../scenario/fixed-journey';
 import { answerBattleStartup } from '../scenario/battle-startup';
 import { validateCampPreparationCatalog } from '../scenario/camp-preparation-capability';
 import { validateCampItemsCatalog } from '../scenario/camp-items-capability';
@@ -26,7 +28,15 @@ import { requireInteractionCoverage } from '../physical-resolution/interaction-l
 function readBoundScenario(state: State, path: string) {
   if (state.scenario || state.mapGeneration?.status !== 'frozen') return null;
   try {
-    const parsed = loadScenarioPack(path);
+    const fixed = process.env.LOTR_ADVENTURE_PACK;
+    const parsed = fixed
+      ? bindFixedJourney(
+          loadFixedJourney(fixed),
+          state.mapGeneration.projection,
+          state.content!,
+          state.preparation!,
+        )
+      : loadScenarioPack(path);
     const { pack } = parsed;
     validateScenarioBinding(pack, state.mapGeneration.projection);
     validateCampCatalog(pack, state.content!);
@@ -98,6 +108,18 @@ function startupMaterials(
   }
   requireLinkedTitle(parsed.pack, physical?.raw);
   requireBoonSource(parsed.pack, physical);
+  const stock = parsed.pack.manifest.campDeparture?.quantities;
+  if (stock?.status === 'verified') {
+    try {
+      verifyDepartureStock(parsed.pack, physical, stock);
+    } catch {
+      throw new ApiError(
+        409,
+        'BOON_SOURCE_REQUIRED',
+        'La riserva del campo non corrisponde alle carte della compagnia. Controllate il pacchetto sul PC.',
+      );
+    }
+  }
   try {
     validateStartupPreparationSource(parsed.pack, state.content, physical?.fronts);
   } catch {
