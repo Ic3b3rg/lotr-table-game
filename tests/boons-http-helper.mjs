@@ -4,14 +4,21 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { readyCombat, drainCombat } from './combat-controller-helper.mjs';
 import { boonFixture } from './fixtures/boons.mjs';
-import { compileBoons } from '../dist/physical-resolution-library.mjs';
+import { applyOwnerBoonCounts, compileBoons } from '../dist/physical-resolution-library.mjs';
 import { digest } from '../dist/map-freeze-library.mjs';
 import { readSession } from './skill-test-helper.mjs';
 import { command } from './preparation-helper.mjs';
 
-export async function readyBoonCombat(t, verified = true, edit = () => {}) {
-  const f = boonFixture(verified),
-    artifact = compileBoons(f.raw, f.boonInput);
+export async function readyBoonCombat(t, verified = true, edit = () => {}, counts) {
+  const f = boonFixture(verified);
+  const baseline = compileBoons(f.raw, f.boonInput);
+  const { raw: source, boons: artifact } = counts
+    ? applyOwnerBoonCounts(f.raw, f.boonInput, {
+        version: 'owner-boon-counts-v1',
+        baseline: baseline.fingerprint,
+        counts,
+      })
+    : { raw: f.raw, boons: baseline };
   const ready = await readyCombat(
     t,
     (src, pack, frozen) => {
@@ -31,7 +38,8 @@ export async function readyBoonCombat(t, verified = true, edit = () => {}) {
     },
     undefined,
     (_fronts, _catalog, raw, ready) => {
-      raw.cards = structuredClone(f.raw.cards);
+      raw.cards = structuredClone(source.cards);
+      raw.sources = structuredClone(source.sources);
       assert.equal(digest(raw), artifact.rawFingerprint);
       writeFileSync(join(ready.host.dataDir, 'physical-boons.json'), JSON.stringify(artifact));
     },

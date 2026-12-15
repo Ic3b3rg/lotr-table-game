@@ -26,7 +26,7 @@ Esecuzione inline nel solo checkout assegnato; niente subagenti. Specifica: [phy
 - [x] Verificare tutti i titoli, incl. 10/13/21; nessun effetto dedotto dal nome. Distinguere chiaramente annotazioni da executor.
 - [x] Ripetere estrazione/confronto in un output privato separato; verificare impronte e assenza di mutazioni agli originali. Report pubblico tecnico e commit.
 
-- [ ] Dato ancora indispensabile: quantità per identità delle 15 copie beneficio; domanda al proprietario pendente dopo ricerca mirata. Le tre famiglie indipendenti sono complete, non il catalogo complessivo.
+- [x] Conteggio per identità fornito dal proprietario per la sua scatola. [Verifica della riserva](../testing/owner-boon-stock.md).
 
 ## 4. Consegna
 

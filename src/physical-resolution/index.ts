@@ -13,3 +13,4 @@ export { compilePhysicalFronts } from './front-program';
 export { compileLastStand } from './last-stand-program';
 export { bindPhysicalDecision } from '../shared/physical-actions';
 export { compileBoons, validateBoonArtifact } from './boon-program';
+export { applyOwnerBoonCounts } from './owner-stock';
