@@ -1,3 +1,4 @@
+import { loadFixedCompany } from './fixed-journey';
 import { campDepartureOffer } from '../scenario/camp-departure';
 import { combatView } from '../combat/controller';
 import { playableScenarioPrefab } from '../shared/clues';
@@ -37,7 +38,12 @@ export function dataDirectory() {
 
 export class Store {
   private readonly db: DatabaseSync;
-  private validatedRead: { data: string; commands: string; state: State } | null = null;
+  private validatedRead: {
+    data: string;
+    commands: string;
+    state: State;
+    sessionJson?: string;
+  } | null = null;
   readonly cookieSecret: string;
   readonly journeyPlan: JourneyPlan | null;
   readonly generator: MapGenerationService;
@@ -87,10 +93,6 @@ export class Store {
     if (typeof secret?.value !== 'string') throw new Error('Chiave locale non disponibile');
     this.cookieSecret = secret.value;
     this.upgradeUnversionedSession();
-    this.generator = new MapGenerationService(
-      this,
-      process.env.LOTR_GENERATOR_PACK ?? join(directory, 'map-generator.json'),
-    );
     const saved = this.read(); // Fail on incompatible data; never replace it with a blank table.
     const mapPath = process.env.LOTR_MAP_PACK ?? join(directory, 'journey-map.json');
     this.journeyPlan = saved.mapGeneration
@@ -113,6 +115,13 @@ export class Store {
         advance(state);
       });
     }
+    const generatorPath = process.env.LOTR_GENERATOR_PACK ?? join(directory, 'map-generator.json');
+    const fixedPath = process.env.LOTR_ADVENTURE_PACK;
+    const fixed =
+      fixedPath && !saved.scenario && !saved.journey && !saved.round
+        ? loadFixedCompany(fixedPath, generatorPath, this.read())
+        : undefined;
+    this.generator = new MapGenerationService(this, generatorPath, fixed);
   }
 
   private upgradeUnversionedSession() {
@@ -131,6 +140,24 @@ export class Store {
   }
 
   read(): State {
+    return structuredClone(this.validated().state);
+  }
+
+  // Auth and LAN routing need only the table and seat identities. Never expose
+  // a mutable reference to the proof, or compute a map for each image request.
+  identities() {
+    const { id, generation, players } = this.validated().state;
+    return { id, generation, players: players.map(({ id, name }) => ({ id, name })) };
+  }
+
+  sessionJson() {
+    const snapshot = this.validated();
+    return (snapshot.sessionJson ??= JSON.stringify(
+      publicSession(structuredClone(snapshot.state)),
+    ));
+  }
+
+  private validated(): NonNullable<Store['validatedRead']> {
     const row = this.db.prepare('SELECT data FROM session WHERE id = 1').get();
     if (typeof row?.data !== 'string') throw new Error('Salvataggio non disponibile');
     const rows = this.db
@@ -143,7 +170,7 @@ export class Store {
     // write (including another SQLite connection) invalidates it; callers own
     // a clone, so an uncommitted mutation cannot change the validated value.
     if (this.validatedRead?.data === row.data && this.validatedRead.commands === commandData)
-      return structuredClone(this.validatedRead.state);
+      return this.validatedRead;
     const state = StateSchema.parse(JSON.parse(row.data));
     if (state.mapGeneration || state.episodes) {
       const commands = rows.map((row) => {
@@ -173,8 +200,7 @@ export class Store {
       const problem = journeyBudgetProblem(state, receipts);
       if (problem) throw new Error(problem);
     }
-    this.validatedRead = { data: row.data, commands: commandData, state: structuredClone(state) };
-    return state;
+    return (this.validatedRead = { data: row.data, commands: commandData, state });
   }
 
   update<T>(change: (state: State) => T): T {

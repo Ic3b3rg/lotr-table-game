@@ -1,3 +1,4 @@
+import { configureFixedCompany, checkFixedCompany } from './fixed-journey';
 import { beginCampDeparture } from '../scenario/camp-departure';
 import { randomBytes } from 'node:crypto';
 import { boundPhysicalInput } from '../physical-content/validation';
@@ -143,6 +144,8 @@ export function performCommand(store: Store, playerId: string, command: Command)
         'La mappa dell’avventura va creata e il suo avvio deve essere completato prima di giocare.',
       );
     if (command.type === 'SET_GROUP_SIZE') {
+      if (store.generator.fixed && command.playerCount !== store.generator.fixed.company.length)
+        throw new ApiError(409, 'GROUP_CONFLICT', 'Questa avventura richiede tre giocatori.');
       const result = applyGroup(state, command);
       advance(state);
       return { requestId, type: command.type, appliedRevision: state.revision, ...result };
@@ -213,7 +216,20 @@ export function performCommand(store: Store, playerId: string, command: Command)
       command.type === 'CONFIGURE_HERO' ||
       command.type === 'PREPARE_COMPANY'
     ) {
+      const fixed = store.generator.fixed;
+      if (fixed) {
+        if (command.type === 'CONFIGURE_HERO')
+          throw new ApiError(
+            409,
+            'HERO_UNAVAILABLE',
+            'Ruolo ed equipaggiamento sono già assegnati per questa mappa.',
+          );
+        if (command.type === 'SELECT_HEROES' && command.heroIds.length > 1)
+          throw new ApiError(409, 'HERO_SELECTION', 'Scegli un solo eroe.');
+        if (command.type === 'PREPARE_COMPANY') checkFixedCompany(state, fixed);
+      }
       applyPreparation(state, playerId, command);
+      if (fixed && command.type === 'SELECT_HEROES') configureFixedCompany(state, fixed);
       advance(state);
       return {
         requestId,

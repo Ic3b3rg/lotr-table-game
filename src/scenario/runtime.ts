@@ -36,7 +36,11 @@ import {
   type ExplorationCommand,
   type ExplorationGrant,
 } from './exploration';
-import { preparedReward, requirePreparedCapability } from './prepared-effects';
+import {
+  preparedReward,
+  requirePhysicalPreparation,
+  requirePreparedCapability,
+} from './prepared-effects';
 import {
   initializeStartupPreparation,
   beginStartupService,
@@ -453,7 +457,7 @@ function execute(
       // The count test can move any revealed card into discard before its reward.
       // Check the whole owned population, including cards not selected by this probe.
       for (const copy of [...hero.deck, ...hero.discard, ...hero.prepared])
-        requirePreparedCapability(sc.pack, copy);
+        requirePhysicalPreparation(state, copy);
     }
     if (a.op === 'message' && a.consequence) {
       const { family, amount } = a.consequence;

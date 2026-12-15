@@ -7,6 +7,7 @@ export function backupView(sync: () => Promise<void>) {
   let current: Session | null = null;
   let selected: unknown = null;
   const error = element('#backup-error');
+  let restoring = false;
   function showError(cause: unknown) {
     error.textContent =
       cause instanceof RequestError
@@ -87,6 +88,9 @@ export function backupView(sync: () => Promise<void>) {
       dialog.close();
       void action(async () => {
         error.hidden = true;
+        restoring = true;
+        element('#backup-status').textContent =
+          'Verifica della partita in corso. Può richiedere alcuni minuti. Lascia aperta la pagina.';
         try {
           await request('/api/restores', {
             backup,
@@ -97,9 +101,11 @@ export function backupView(sync: () => Promise<void>) {
           reset();
           element('#backup-status').textContent =
             'Copia ripristinata. Riprendi il tuo posto con il codice personale.';
-          await sync();
         } catch (cause) {
+          element('#backup-status').textContent = '';
           showError(cause);
+        } finally {
+          restoring = false;
           await sync();
         }
       });
@@ -107,6 +113,9 @@ export function backupView(sync: () => Promise<void>) {
     dialog.showModal();
   });
   return {
+    get restoring() {
+      return restoring;
+    },
     update(session: Session, allowed: boolean) {
       if (current && current.generation !== session.generation) reset();
       current = session;

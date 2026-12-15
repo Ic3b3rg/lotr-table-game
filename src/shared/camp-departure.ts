@@ -131,7 +131,7 @@ export const CampDepartureCapabilitySchema = z.strictObject({
   reservedEliteBanners: z.int().nonnegative().max(32),
   instructions: z.array(BattleInstructionSchema).min(16).max(20),
   quantities: z.strictObject({
-    status: z.enum(['invented', 'unverified']),
+    status: z.enum(['invented', 'unverified', 'verified']),
     values: z.tuple([
       z.int().nonnegative().nullable(),
       z.int().nonnegative().nullable(),

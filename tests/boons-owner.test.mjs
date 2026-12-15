@@ -69,3 +69,24 @@ test('missing, fractional, wrongly totalled, stale or ambiguous counts never yie
   tampered.cards.find((c) => c.family === 'boon').text.value += '!';
   assert.throws(() => api.applyOwnerBoonCounts(tampered, boonInput, receipt));
 });
+
+test('departure verifies the saved counts by kind and the exact physical program', async () => {
+  const { runtime } = await import('./camp-departure-runtime.mjs');
+  const f = example(),
+    source = api.applyOwnerBoonCounts(f.raw, f.boonInput, f.receipt);
+  const pack = { manifest: { boons: { fingerprint: source.boons.fingerprint } } };
+  const counts = { status: 'verified', values: [3, 5, 7] };
+  const verify = (material, stock = counts) => runtime.verifyDepartureStock(pack, material, stock);
+  verify(source);
+  assert.throws(() => verify(source, { ...counts, values: [7, 5, 3] }), /conteggi/);
+  assert.throws(() => verify(null), /non verificate/);
+  assert.throws(
+    () => verify(source, { status: 'unverified', values: [null, null, null] }),
+    /non verificate/,
+  );
+  const forged = structuredClone(source);
+  forged.boons.stock.quantities.determined++;
+  assert.throws(() => verify(forged));
+  pack.manifest.boons.fingerprint = '0'.repeat(64);
+  assert.throws(() => verify(source), /conteggi/);
+});

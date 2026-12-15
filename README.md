@@ -2,7 +2,13 @@
 
 # Viaggi · tavolo locale
 
-Versione digitale personale di Viaggi nella Terra di Mezzo, in sviluppo. Il tavolo sul PC accoglie i telefoni via QR, conserva la compagnia e permette turni e fasi persistenti, mappa e viaggio interrompibile, interazioni con prova, fato, ispirazione e Scoperta con carte preparate e mazzi ordinati. Generazione della mappa completa, capacità delle carte, combattimento e campagna giocabile seguono nei prossimi incrementi. [Accettazione della partita completa a tre](https://github.com/Ic3b3rg/lotr-table-game/issues/33).
+Il PC mostra il tavolo comune. Ogni giocatore entra dal telefono con il QR e sceglie il proprio eroe. La sessione si salva sul PC. La guida rimane disponibile durante il gioco.
+
+## Prima avventura digitale per tre
+
+Con i materiali personali installati, l’host può avviare un tavolo nuovo sulla [mappa prestabilita per tre](docs/development/fresh-table.md). Il gruppo sceglie tre eroi distinti tra quelli supportati. Ruoli e oggetti iniziali sono abbinati agli eroi. I mazzi vengono mescolati per la nuova partita. Le prove usano le carte abilità, il fato e l’ispirazione.
+
+Il repository non distribuisce i materiali della scatola. La configurazione per tre arriva al primo campo e permette di partire per la seconda avventura. La campagna completa rimane in sviluppo. [Criteri di accettazione](https://github.com/Ic3b3rg/lotr-table-game/issues/33).
 
 ## Tavolo per giocare con la scatola e l’app ufficiale
 
@@ -142,8 +148,8 @@ prima di cambiare le carte.
 Dopo l'avvio il salvataggio e il backup includono il pacchetto scenario e la
 richiesta corrente: reload, riavvio e ripristino funzionano anche senza i file
 originali o il pacchetto su disco. Le immagini opzionali si reinstallano
-separatamente. Questo incremento arriva al primo turno; l'intera avventura
-resta nel perimetro di #33. Le sessioni precedenti conservano il percorso
+separatamente. La disponibilità delle azioni successive dipende dal pacchetto.
+Per l’intera prima avventura in tre, vedi [tavolo nuovo](docs/development/fresh-table.md). Le sessioni precedenti conservano il percorso
 dimostrativo descritto sotto, comprese le sue conferme manuali dell'Ombra.
 
 ## Covo e primo campo nei nuovi avvii

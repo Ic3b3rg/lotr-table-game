@@ -1,7 +1,7 @@
 import type { State } from '../server/state';
 import { ApiError } from '../server/errors';
 import { boonAcquisitionProblems } from '../physical-resolution/boon-stock';
-import { requirePreparedCapability } from './prepared-effects';
+import { requirePhysicalPreparation } from './prepared-effects';
 import type { ScenarioPack } from '../shared/scenario';
 import { digest } from '../map-freeze/hash';
 import { invariant } from '../map-freeze/validate';
@@ -238,5 +238,5 @@ export function requireThreatTokenResources(state: State, definition: string, he
     );
   for (const hero of state.preparation!.heroes)
     for (const copy of [...hero.deck, ...hero.discard, ...hero.prepared])
-      requirePreparedCapability(sc.pack, copy);
+      requirePhysicalPreparation(state, copy);
 }

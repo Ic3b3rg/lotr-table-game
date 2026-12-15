@@ -1,3 +1,4 @@
+import type { GenerationOffer } from '../shared/generated-map';
 import type { Catalog } from '../shared/catalog';
 import type { Player, Session } from '../shared/protocol';
 import { definitionId, rosterProblem } from '../shared/preparation';
@@ -13,6 +14,7 @@ export function createPreparation(sync: () => Promise<void>, reader: CardReader)
   error.setAttribute('role', 'alert');
   error.tabIndex = -1;
   error.hidden = true;
+  let company: GenerationOffer['company'];
   let current: Session | null = null;
   let player: Player | null = null;
   let catalog: Catalog | null = null;
@@ -100,9 +102,10 @@ export function createPreparation(sync: () => Promise<void>, reader: CardReader)
         error.hidden = false;
         if (cause instanceof RequestError) {
           pending = null;
-          if (cause.code === 'TABLE_CHANGED') {
-            error.textContent +=
-              ' Le tue modifiche sono ancora qui. Premi di nuovo Salva per verificarle con il tavolo aggiornato, oppure ricarica per annullarle.';
+          if (cause.code === 'TABLE_CHANGED' || (company && cause.code === 'HERO_UNAVAILABLE')) {
+            error.textContent += company
+              ? ' Premi “Ricarica le scelte” per vedere gli eroi liberi, poi conferma il tuo eroe.'
+              : ' Le tue modifiche sono ancora qui. Premi di nuovo Salva per verificarle con il tavolo aggiornato, oppure ricarica per annullarle.';
             reload.hidden = false;
           }
           await sync();
@@ -192,7 +195,7 @@ export function createPreparation(sync: () => Promise<void>, reader: CardReader)
       deck.append(list);
       prepared.append(deck);
       section.append(prepared);
-    } else if (player?.id === hero.playerId) {
+    } else if (!company && player?.id === hero.playerId) {
       const edit = document.createElement('details');
       edit.open = !hero.roleId;
       edit.append(text('summary', `Configura ${definition.name.text}`));
@@ -296,11 +299,13 @@ export function createPreparation(sync: () => Promise<void>, reader: CardReader)
       'p',
       prepared
         ? 'Eroi e mazzi sono salvati. Il gruppo può aprire la mappa e iniziare i round; il tavolo indica le azioni disponibili.'
-        : player
-          ? (session.group?.expectedPlayers ?? session.players.length) === 1
-            ? 'Se giochi da solo, scegli da due a quattro eroi. Ogni eroe avrà il suo mazzo.'
-            : 'Scegli un eroe per persona. Proponiamo il suo ruolo e gli oggetti iniziali: apri Configura per controllarli o cambiarli, poi concordateli con il gruppo.'
-          : 'Consulta gli eroi o entra al tavolo per scegliere i tuoi.',
+        : company
+          ? 'Mappa prestabilita per tre giocatori. Ognuno sceglie un eroe. Ruolo e oggetti iniziali sono inclusi. I mazzi verranno mescolati ora.'
+          : player
+            ? (session.group?.expectedPlayers ?? session.players.length) === 1
+              ? 'Se giochi da solo, scegli da due a quattro eroi. Ogni eroe avrà il suo mazzo.'
+              : 'Scegli un eroe per persona. Proponiamo il suo ruolo e gli oggetti iniziali: apri Configura per controllarli o cambiarli, poi concordateli con il gruppo.'
+            : 'Consulta gli eroi o entra al tavolo per scegliere i tuoi.',
       'company-help',
     );
     root.replaceChildren(heading, description, error, reload);
@@ -308,19 +313,31 @@ export function createPreparation(sync: () => Promise<void>, reader: CardReader)
       const form = document.createElement('form');
       form.className = 'hero-selection';
       const fields = document.createElement('fieldset');
-      fields.append(text('legend', 'I tuoi eroi'));
+      fields.append(text('legend', company ? 'Il tuo eroe' : 'I tuoi eroi'));
       for (const hero of catalog.heroes) {
+        const preset = company?.find((c) => c.heroId === hero.id);
+        if (company && !preset) continue;
         const assigned = session.preparation?.heroes.find((entry) => entry.heroId === hero.id);
         const label = document.createElement('label');
         label.className = 'hero-choice';
         const box = document.createElement('input');
-        box.type = 'checkbox';
+        box.type = company ? 'radio' : 'checkbox';
+        box.required = Boolean(company);
         box.name = 'hero';
         box.value = hero.id;
         box.checked = assigned?.playerId === player.id;
         box.disabled = Boolean(assigned && assigned.playerId !== player.id);
         box.onchange = () => editForm(form);
-        label.append(box, text('span', hero.name.text + (box.disabled ? ' · già scelto' : '')));
+        const role = catalog.roles.find((r) => r.id === preset?.roleId);
+        label.append(
+          box,
+          text(
+            'span',
+            hero.name.text +
+              (role ? ' · ' + role.name.text : '') +
+              (box.disabled ? ' · già scelto' : ''),
+          ),
+        );
         fields.append(label);
       }
       form.append(fields);
@@ -328,7 +345,7 @@ export function createPreparation(sync: () => Promise<void>, reader: CardReader)
       save.type = 'submit';
       save.dataset.write = '';
       save.className = 'company-action';
-      save.textContent = 'Salva gli eroi';
+      save.textContent = company ? 'Conferma eroe' : 'Salva gli eroi';
       form.append(save, cancelButton());
       form.onsubmit = (event) => {
         event.preventDefault();
@@ -355,7 +372,9 @@ export function createPreparation(sync: () => Promise<void>, reader: CardReader)
       button.className = 'company-action';
       button.textContent = 'Prepara i mazzi della compagnia';
       const waiting = Boolean(
-        session.group && session.players.length < session.group.expectedPlayers,
+        company
+          ? session.players.length < company.length
+          : session.group && session.players.length < session.group.expectedPlayers,
       );
       const incomplete = Boolean(
         rosterProblem(
@@ -370,9 +389,11 @@ export function createPreparation(sync: () => Promise<void>, reader: CardReader)
         text(
           'p',
           waiting
-            ? `Aspettate i compagni: presenti ${session.players.length} su ${session.group!.expectedPlayers}.`
+            ? `Aspettate i compagni: presenti ${session.players.length} su ${company?.length ?? session.group!.expectedPlayers}.`
             : incomplete
-              ? 'Ogni giocatore deve avere il proprio eroe e ogni eroe deve avere un ruolo. In solitario servono da due a quattro eroi.'
+              ? company
+                ? 'Ogni giocatore deve confermare il proprio eroe dal suo telefono.'
+                : 'Ogni giocatore deve avere il proprio eroe e ogni eroe deve avere un ruolo. In solitario servono da due a quattro eroi.'
               : 'Tutti pronti? La prima carta ruolo resterà preparata. Le altre quattordici carte saranno mescolate e salvate. Dopo la conferma gli eroi sono fissati.',
           'company-help',
         ),
@@ -391,8 +412,14 @@ export function createPreparation(sync: () => Promise<void>, reader: CardReader)
     element('#hero-catalog').hidden = prepared;
   }
   return {
-    update(session: Session, identity: Player | null, content: Catalog | null) {
-      const next = `${session.generation}:${session.revision}:${identity?.id ?? ''}:${content?.id ?? ''}`;
+    update(
+      session: Session,
+      identity: Player | null,
+      content: Catalog | null,
+      preset?: GenerationOffer['company'],
+    ) {
+      company = preset;
+      const next = `${JSON.stringify(company)}:${session.generation}:${session.revision}:${identity?.id ?? ''}:${content?.id ?? ''}`;
       if (
         current?.generation !== session.generation ||
         player?.id !== identity?.id ||

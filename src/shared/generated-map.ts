@@ -409,6 +409,10 @@ export const MapGenerationSchema = z.discriminatedUnion('status', [
 ]);
 export type MapGeneration = z.infer<typeof MapGenerationSchema>;
 export const GenerationOfferSchema = z.strictObject({
+  company: z
+    .array(z.strictObject({ heroId: ContentIdSchema, roleId: ContentIdSchema }))
+    .length(3)
+    .optional(),
   kind: z.enum(['legacy', 'unavailable', 'ready', 'pending', 'paused', 'frozen']),
   packFingerprint: HashSchema.nullable(),
   contextFingerprint: HashSchema.nullable(),

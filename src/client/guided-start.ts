@@ -387,8 +387,16 @@ export function createGuidedStart(sync: () => Promise<void>) {
               target = '#scenario';
               label = 'Controlla lo stato dell’avventura';
             } else if (session.round?.activeHeroId) {
+              const moves = session.journey?.travel?.remaining ?? 0;
+              const active = session.round.heroes.find(
+                (h) => h.heroId === session.round!.activeHeroId,
+              );
               message = session.scenario.pack.manifest.exploration
-                ? `Apri la mappa per viaggiare nelle caselle visibili adiacenti, esplorare le tessere abilitate o usare i ${session.journey?.travel?.remaining ?? 0} movimenti residui. L’esplorazione non richiede un’altra azione; le interazioni disponibili restano indicate sui segnalini.`
+                ? moves > 0
+                  ? `Ti ${moves === 1 ? 'resta 1 movimento' : 'restano ' + moves + ' movimenti'}. Scegli una casella adiacente sulla mappa. Se entri in una tessera da esplorare, conferma l’esplorazione senza spendere altre azioni.`
+                  : active?.actionsUsed === 2
+                    ? 'Hai usato entrambe le azioni. Concludi il turno per far giocare il prossimo eroe.'
+                    : 'Per muoverti scegli Inizia viaggio sulla mappa. Puoi anche leggere un segnalino nella tua casella prima di spendere un’azione per interagire.'
                 : available
                   ? 'Apri la mappa per viaggiare e raggiungere il segnalino disponibile. L’ispezione è gratuita; confermare l’interazione spende una sola azione.'
                   : 'L’incontro disponibile è concluso. Puoi usare i movimenti residui o concludere il turno; i successivi incontri richiedono ancora i loro effetti.';
@@ -602,7 +610,9 @@ export function createGuidedStart(sync: () => Promise<void>) {
               ? 'Ogni proprietario controlla e conferma ruolo, accessorio ed equipaggiamento. Quando tutti sono pronti, concordate l’ordine di pesca e partite dalla preparazione.'
               : 'Ogni proprietario controlla ruolo, accessorio facoltativo, equipaggiamento e carte previste, poi conferma. Le scelte sono salvate; la partenza della prossima avventura non è ancora disponibile. Potete tornare al campo e rientrare.'
             : conclusion.stage === 'camp'
-              ? 'I premi sono già salvati nei ruoli che li hanno ottenuti. Ogni proprietario può scegliere il ruolo per il seguito. La prossima destinazione è indicata nel campo e attende il proprio materiale prima della partenza.'
+              ? session.scenario.campContinuation
+                ? 'I premi sono salvati. Quando avete finito gli acquisti, un giocatore apre «Scegli ruoli e accessori per il seguito». Ognuno conferma il proprio eroe dal telefono.'
+                : 'I premi sono già salvati nei ruoli che li hanno ottenuti. Ogni proprietario può scegliere il ruolo per il seguito. La prossima destinazione è indicata nel campo e attende il proprio materiale prima della partenza.'
               : `${conclusion.outcome === 'victory' ? 'La compagnia ha vinto l’avventura.' : 'L’avventura è terminata con una sconfitta.'} Un partecipante conferma per il gruppo i messaggi della conclusione, poi la destinazione e il racconto prima di entrare nel campo. Gli altri leggono e attendono; i premi si applicano una sola volta.`;
         target = '#campaign';
         label =
@@ -624,6 +634,19 @@ export function createGuidedStart(sync: () => Promise<void>) {
             : 'Inserisci il tuo nome qui sotto, oppure recupera il tuo posto con il codice personale.';
         target = prepared || (expected && !waiting) ? '#recover-code' : '#player-name';
         label = 'Vai al tuo posto';
+      }
+      if (!prepared && generationOffer.company) {
+        if (!expected && identity) {
+          heading = 'Confermate il tavolo da tre';
+          message =
+            'Questa avventura usa una mappa prestabilita per tre giocatori. Confermate il gruppo, poi scegliete un eroe ciascuno.';
+        } else if (expected && !waiting && !ready && (identity || !personal)) {
+          heading = 'Scegliete un eroe ciascuno';
+          if (identity)
+            message = myHeroes.length
+              ? 'Il tuo eroe è pronto. Aspetta che anche gli altri scelgano il proprio.'
+              : 'Scegli un eroe libero e confermalo. Il ruolo e gli oggetti sono già assegnati per questa mappa.';
+        }
       }
       element('#start-progress').lastElementChild!.textContent =
         session.mapGeneration || generationOffer.kind !== 'legacy' ? 'Avventura' : 'Gioca';
@@ -652,6 +675,9 @@ export function createGuidedStart(sync: () => Promise<void>) {
         node.classList.toggle('step-done', index < step - 1);
       });
       settings.hidden = !identity || prepared;
+      for (const option of size.options)
+        option.disabled =
+          !!generationOffer.company && option.value !== String(generationOffer.company.length);
       const nextGroup = `${session.generation}:${identity?.id}:${expected}`;
       if (groupKey !== nextGroup) {
         if (!groupDirty || !identity) {
@@ -664,9 +690,11 @@ export function createGuidedStart(sync: () => Promise<void>) {
         groupKey = nextGroup;
       }
       cancelGroup.hidden = !groupDirty;
-      element('#group-summary').textContent = expected
-        ? `Giocherete in ${expected} · modifica prima di preparare`
-        : 'Quanti giocatori siete?';
+      element('#group-summary').textContent = generationOffer.company
+        ? 'Avventura per tre giocatori'
+        : expected
+          ? `Giocherete in ${expected} · modifica prima di preparare`
+          : 'Quanti giocatori siete?';
       const groupStatus =
         groupDirty && expected && Number(size.value) !== expected
           ? `Il gruppo salvato prevede ${expected} giocatori. La tua scelta di ${size.value} non è ancora confermata: controllala prima di salvare, oppure annulla.`

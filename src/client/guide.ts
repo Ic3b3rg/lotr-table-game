@@ -30,8 +30,8 @@ const TOPICS = [
       'Dal campo aprite Scegli ruoli e accessori per il seguito. I ruoli correnti sono già selezionati. Scegliere un ruolo occupato lascia l’altro eroe senza ruolo e invalida la sua conferma: non scambia automaticamente i ruoli. Solo il proprietario comanda il proprio eroe.',
       'L’accessorio è facoltativo: nessuno è una scelta valida. Una copia comune può essere scelta da un solo eroe; soltanto il proprietario della scelta può liberarla. La selezione per il seguito non cambia la vecchia custodia fisica. Il riepilogo usa equipaggiamento corrente, base 1–6, eroe 1–5, nuovo ruolo 1–3, abilità ancora comprate di ogni ruolo e titoli posseduti. Ruolo 1 sarà preparata; la debolezza è una futura pesca comune senza identità o ordine scelti ora.',
       'Controlla e conferma le tue scelte. Tutti vedono chi deve ancora scegliere o confermare. Cambiare ruolo o accessorio invalida la conferma interessata; acquisti, rimborsi e miglioramenti del campo richiedono una nuova conferma quando cambiano il riepilogo. Torna al campo conserva le scelte e le conferme ancora valide. Reload, recupero personale e ripristino ritrovano lo stesso punto.',
-      'Potete confermare anche se la prossima avventura non è ancora disponibile. La partenza resta bloccata: non sono state pescate debolezze, mescolate o preparate carte, eseguiti effetti o avviata una nuova avventura. Le carte mantengono testo e provenienza, comprese le verifiche ancora aperte.',
-      'La vista condivisa sul PC osserva senza occupare un posto: ogni proprietario compra dal proprio dispositivo. Cambiare il ruolo per il seguito non sposta XP o carte. Gli oggetti verificati prima dell’avvio mostrano rango, alternative e requisito di Sapienza. Leggi le carte, scegli una copia disponibile e conferma la sostituzione, oppure annulla gratuitamente. La Sapienza è comune, permanente e non si spende; nemmeno gli XP cambiano. Ogni eroe gestisce il proprio equipaggiamento, mentre gli accessori restano nell’inventario comune: concordate la scelta prima della conferma. Soglia insufficiente, copia già posseduta e rango massimo sono indicati. La partenza attende le proprie istruzioni; migliorare o acquistare una carta non ne esegue la capacità. Guida, lettore e copie di sicurezza restano disponibili nel campo.',
+      'Quando tutti hanno confermato, controllate l’ordine di pesca. Se la destinazione è pronta, un partecipante conferma l’ordine e avvia l’avventura per il gruppo. Se manca del materiale, leggete il motivo sotto le scelte. Potete tornare al campo senza cambiare i mazzi.',
+      'La vista condivisa sul PC osserva senza occupare un posto: ogni proprietario compra dal proprio dispositivo. Cambiare il ruolo per il seguito non sposta XP o carte. Gli oggetti verificati prima dell’avvio mostrano rango, alternative e requisito di Sapienza. Leggi le carte, scegli una copia disponibile e conferma la sostituzione, oppure annulla gratuitamente. La Sapienza è comune, permanente e non si spende; nemmeno gli XP cambiano. Ogni eroe gestisce il proprio equipaggiamento, mentre gli accessori restano nell’inventario comune: concordate la scelta prima della conferma. Soglia insufficiente, copia già posseduta e rango massimo sono indicati. Migliorare o acquistare una carta non ne esegue la capacità. Guida, lettore e copie di sicurezza restano disponibili nel campo.',
     ],
   },
   {
@@ -131,8 +131,8 @@ const TOPICS = [
     target: '#start',
     action: 'Vai al gruppo',
     paragraphs: [
-      'Un partecipante conferma quante persone giocano, da una a cinque. Aspettate che tutti siano entrati prima di preparare i mazzi. Il numero previsto resta salvato anche dopo un riavvio.',
-      'Da due a cinque giocatori, ciascuno controlla un eroe. In solitario scegli da due a quattro eroi: resti un solo giocatore. Prima della preparazione potete modificare il numero concordato, purché non escluda giocatori già presenti o cancelli scelte esistenti.',
+      'Un partecipante conferma quante persone giocano. Per una mappa prestabilita servono tre giocatori. Negli altri tavoli scegliete da uno a cinque. Aspettate che tutti siano entrati prima di preparare i mazzi. Il numero previsto resta salvato anche dopo un riavvio.',
+      'Da due a cinque giocatori, ciascuno controlla un eroe. In solitario scegli da due a quattro eroi: resti un solo giocatore. Nei tavoli a numero libero potete modificare il numero concordato prima della preparazione, purché non escluda giocatori già presenti o cancelli scelte esistenti.',
     ],
   },
   {
@@ -141,10 +141,10 @@ const TOPICS = [
     target: '#company-preparation',
     action: 'Vai alla compagnia',
     paragraphs: [
-      'Nella vista personale scegli un eroe libero e premi “Salva gli eroi”. Il ruolo suggerito e gli oggetti iniziali vengono proposti se ancora disponibili. Apri “Configura” per verificarli o cambiarli; “Caratteristiche e capacità” apre la scheda originale dell’eroe.',
-      'Concordate un ruolo diverso per ogni eroe. Rispettate le mani disponibili per armi e oggetti; un’arma a due mani occupa entrambe. Gli oggetti già assegnati non sono disponibili per un altro eroe. Salvate ogni modifica prima di proseguire.',
+      'Con una mappa prestabilita scegli un eroe libero e premi “Conferma eroe”. Leggi il ruolo e gli oggetti già assegnati nella scheda della compagnia. Negli altri tavoli premi “Salva gli eroi”. Il ruolo suggerito e gli oggetti iniziali vengono proposti se ancora disponibili. Apri “Configura” per verificarli o cambiarli; “Caratteristiche e capacità” apre la scheda originale dell’eroe.',
+      'Se potete configurare la compagnia, concordate un ruolo diverso per ogni eroe. Rispettate le mani disponibili per armi e oggetti; un’arma a due mani occupa entrambe. Gli oggetti già assegnati non sono disponibili per un altro eroe. Salvate ogni modifica prima di proseguire.',
       'Quando tutti sono pronti, un partecipante conferma l’accordo e prepara i mazzi. La prima abilità del ruolo resta preparata; il resto viene mescolato insieme ad abilità base, eroe e una debolezza. Ogni eroe ha il suo mazzo coperto. Dopo questo passo gli eroi sono fissati.',
-      'Se il tavolo cambia mentre stai scegliendo, le tue modifiche restano nel modulo. Premi di nuovo Salva per verificarle sullo stato aggiornato, oppure “Ricarica le scelte” per annullare le modifiche locali.',
+      'Se due giocatori scelgono lo stesso eroe, il tavolo accetta la prima conferma. Premi “Ricarica le scelte” per vedere gli eroi liberi e scegline uno.',
     ],
   },
   {
