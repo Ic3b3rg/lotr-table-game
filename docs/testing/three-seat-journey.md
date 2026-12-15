@@ -45,5 +45,7 @@ fixture inventate e installate prima dell'avvio. Il test conosce la disposizione
 delle destinazioni inventate. Non si può dedurre da questo percorso se tre
 principianti su telefoni reali riusciranno a completare la partita originale.
 Restano da verificare la rete Wi-Fi e il QR su dispositivi fisici, la partita
-con i materiali originali e i rami che richiedono le quantità di [#57](https://github.com/Ic3b3rg/lotr-table-game/issues/57).
+con i materiali originali e le acquisizioni durante quel percorso.
+Con `--owner-stock` il test usa [conteggi espliciti inventati](owner-boon-stock.md)
+e verifica il catalogo salvato dopo la preparazione e al campo.
 Il salvataggio originale fermo alla terza Ombra rimane separato.

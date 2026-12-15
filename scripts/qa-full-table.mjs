@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { ownBrowser, until } from './qa-camp-browser.mjs';
 import { startHost } from '../tests/host-helper.mjs';
-import { readSession } from '../tests/skill-test-helper.mjs';
+import { readSession, readBackup } from '../tests/skill-test-helper.mjs';
 import { catalogFixture } from '../tests/fixtures/catalog.mjs';
 import { generatorFixture, hash } from '../tests/fixtures/map-freeze.mjs';
 import { addEncounter, fixed } from '../tests/fixtures/map-encounters.mjs';
@@ -16,7 +16,7 @@ import { attachCampSkills } from '../tests/fixtures/camp-skills.mjs';
 import { addCampItemCards, attachCampItems } from '../tests/fixtures/camp-items.mjs';
 import { attachCampPreparation } from '../tests/fixtures/camp-preparation.mjs';
 import { attachDeparture } from '../tests/fixtures/camp-departure.mjs';
-import { parseScenarioPack } from '../dist/scenario-library.mjs';
+import { parseScenarioPack, scenarioMapView } from '../dist/scenario-library.mjs';
 import { attachRounds } from '../tests/fixtures/source-rounds.mjs';
 import { attachFollowup } from '../tests/fixtures/shadow-followup.mjs';
 import { attachExploration } from '../tests/fixtures/exploration.mjs';
@@ -24,7 +24,13 @@ import { attachClues } from '../tests/clue-progression-http-helper.mjs';
 import { attachLair, sealLair } from '../tests/fixtures/lair-victory.mjs';
 import { diagnosticRaw, inventedFrontInput } from '../tests/fixtures/physical-fronts.mjs';
 import { inventedLastStand } from '../tests/fixtures/last-stand.mjs';
-import { compilePhysicalFronts, compileLastStand } from '../dist/physical-resolution-library.mjs';
+import { boonFixture } from '../tests/fixtures/boons.mjs';
+import {
+  applyOwnerBoonCounts,
+  compileBoons,
+  compilePhysicalFronts,
+  compileLastStand,
+} from '../dist/physical-resolution-library.mjs';
 
 const failure = process.argv.includes('--failure');
 assert.ok(
@@ -37,7 +43,23 @@ const dataDir = join(directory, 'data');
 const install = (name, data) =>
   writeFile(join(dataDir, name + '.json'), JSON.stringify(data), { flag: 'wx' });
 const catalog = catalogFixture();
-const physical = diagnosticRaw();
+function inventedSupply() {
+  const { raw, boonInput } = boonFixture(false);
+  return applyOwnerBoonCounts(raw, boonInput, {
+    version: 'owner-boon-counts-v1',
+    baseline: compileBoons(raw, boonInput).fingerprint,
+    counts: { determined: 3, emboldened: 4, hidden: 8 },
+  });
+}
+const ownerStock = process.argv.includes('--owner-stock') ? inventedSupply() : undefined;
+const physical = ownerStock?.raw ?? diagnosticRaw();
+async function checkSupply() {
+  if (!ownerStock) return;
+  const { physical: saved } = (await readBackup(host)).payload.state;
+  assert.deepEqual(saved.boons, ownerStock.boons);
+  assert.equal(saved.heroes.length, 3);
+  assert.deepEqual(saved.raw, physical);
+}
 async function setup() {
   await mkdir(dataDir);
   sourceCatalog(catalog);
@@ -70,6 +92,11 @@ async function installStory(s) {
   const projection = s.mapGeneration.projection;
   const pack = scenarioFor(projection);
   const first = attachEncounter(pack);
+  if (ownerStock) {
+    const { version, fingerprint } = ownerStock.boons;
+    pack.manifest.boons = { version, fingerprint };
+    await install('physical-boons', ownerStock.boons);
+  }
   if (failure) {
     const definition = pack.definitions.find((d) => d.source === first.fsmSource);
     definition.states.find((s) => s.index === 31).actions[0].consequence = {
@@ -293,14 +320,24 @@ async function turn(page) {
   const pos = s.journey.heroes.find((h) => h.heroId === actor).spaceId;
   if (goals.includes(pos) && s.round.heroes.find((h) => h.heroId === actor).actionsUsed < 2) {
     await page.syncRevision(s.revision);
-    const location = s.journey.definition.spaces.find((x) => x.id === pos).label;
-    const index = await page.read(
-      "Array.from(document.querySelectorAll('#map-nodes button')).findIndex(b=>b.textContent.endsWith(" +
-        JSON.stringify(location) +
-        '))',
+    const index = scenarioMapView(s).nodes.findIndex(
+      ({ spaceId, content }) =>
+        spaceId === pos &&
+        (failure
+          ? content.source === sc.pack.manifest.prefabs[0].source
+          : seeking
+            ? clues.encounters.includes(content.source)
+            : content.source === clues.fort.prefab),
     );
-    assert.ok(index >= 0, 'visible encounter in current space');
-    await click(page, '#map-nodes button:nth-child(' + (index + 1) + ')', '#confirm-encounter');
+    assert.ok(index >= 0, 'visible target encounter in current space');
+    const selector = '#map-nodes button:nth-child(' + (index + 1) + ')';
+    await page.click(selector);
+    assert.equal(
+      await page.read("document.querySelector('#confirm-encounter').disabled"),
+      false,
+      await page.read("document.querySelector('dialog[open]')?.innerText"),
+    );
+    await click(page, '#confirm-encounter');
     s = await resolve();
     if (failure) assert.ok(s.physical.lastStand.heroes.find((h) => h.heroId === actor).defeated);
     else if (seeking) assert.equal(s.scenario.globals.clueTotal, sc.globals.clueTotal - 1);
@@ -378,10 +415,12 @@ try {
   const { pc, code } = await enter();
   await start();
   const s = await resolve();
+  await checkSupply();
   console.log('Ready', s.revision, s.round?.number, s.scenario.globals.clueTotal);
   await seats[1].navigate(host.url + '/join');
   await recover(code);
   const result = await mission();
+  await checkSupply();
   const c = result.scenario.conclusion;
   assert.equal(c?.stage, 'camp');
   assert.equal(c.outcome, failure ? 'failure' : 'victory');
@@ -402,12 +441,18 @@ try {
   await depart(pc);
 } catch (e) {
   console.error(e.stack);
-  if (current)
+  if (current) {
+    console.error(
+      await current.read(
+        "[...document.querySelectorAll('[role=alert],#notice,dialog[open]')].filter(el=>el.getClientRects().length).map(el=>el.innerText)",
+      ),
+    );
     console.error(
       await current.read(
         `[...document.querySelectorAll('button,[role=alert],#start-title,#scenario-status,#generation-status,#start-instruction')].filter(el=>el.getClientRects().length).map(el=>[el.id||el.className,el.textContent.trim().slice(0,126),el.disabled]).slice(0,28)`,
       ),
     );
+  }
   console.error(host?.diagnostics()?.slice(-400));
   process.exitCode = 1;
 } finally {

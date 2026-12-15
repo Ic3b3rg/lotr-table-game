@@ -170,8 +170,9 @@ attendono ancora i rispettivi contenuti.
 Lo schema corrente è20. L’aggiornamento dei salvataggi precedenti è soltanto
 strutturale: conserva carte, origine, ricevute e richieste senza aggiungere
 capacità. Il software precedente non legge questo nuovo schema; per tornare
-indietro serve una copia precedente. Le quantità dei benefici restano non
-verificate e il loro blocco viene mantenuto. La verifica positiva del covo è
+indietro serve una copia precedente. Per i nuovi avvii è disponibile il
+[conteggio dei benefici per scatola](docs/testing/owner-boon-stock.md).
+I salvataggi con riserva ignota continuano a bloccare le acquisizioni. La verifica positiva del covo è
 interamente inventata e non certifica una partita originale completa.
 [Contratto](docs/planning/lair-victory-spec.md) e
 [risultati tecnici](docs/development/lair-victory.md).

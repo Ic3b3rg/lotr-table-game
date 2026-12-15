@@ -1,5 +1,7 @@
 # Catalogo fisico base: implementazione e verifica #57
 
+**Aggiornamento del 15 dicembre 2026.** Il proprietario ha comunicato i tre conteggi della sua scatola. La [verifica del nuovo pacchetto](../testing/owner-boon-stock.md) copre tutte le 92 copie. Il rapporto qui sotto descrive il pacchetto storico, che resta invariato.
+
 3 novembre 2026, base `b9c0f465e79f6002d3ea8773ba5207000d4df921`. [Issue #57](https://github.com/Ic3b3rg/lotr-table-game/issues/57), [specifica](../planning/physical-content-spec.md), [piano](../planning/physical-content-plan.md).
 
 **Modulo, API e CLI implementati; catalogo complessivo ancora diagnostico per le sole quantità dei benefici.** Sono disponibili tutte le 60 definizioni, con testo e annotazioni confrontati. Danni, paure e titoli sono esportati come tre cataloghi privati verificati e consumabili. Le tre quantità beneficio rimangono `null`, senza copie inventate. #57 non va dichiarata integralmente completata finché manca questo dato; #33 e il gioco completo restano fuori da questo incremento.
