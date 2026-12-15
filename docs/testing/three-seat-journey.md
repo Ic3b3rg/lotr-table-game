@@ -44,8 +44,10 @@ Il catalogo, le istruzioni e le regole specifiche delle due avventure sono
 fixture inventate e installate prima dell'avvio. Il test conosce la disposizione
 delle destinazioni inventate. Non si può dedurre da questo percorso se tre
 principianti su telefoni reali riusciranno a completare la partita originale.
-Restano da verificare la rete Wi-Fi e il QR su dispositivi fisici, la partita
-con i materiali originali e le acquisizioni durante quel percorso.
+La [prova originale dalla mappa salvata](original-clue-to-camp.md) copre
+l'acquisizione di un beneficio, un indizio e la sconfitta fino al campo.
+Restano da verificare il percorso originale da tavolo nuovo, la rete Wi-Fi
+e il QR su dispositivi fisici.
 Con `--owner-stock` il test usa [conteggi espliciti inventati](owner-boon-stock.md)
 e verifica il catalogo salvato dopo la preparazione e al campo.
 Il salvataggio originale fermo alla terza Ombra rimane separato.
