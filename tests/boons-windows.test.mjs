@@ -275,3 +275,25 @@ test('a zero direct packet does not require stock for an impossible positive-suf
   });
   assert.deepEqual(f.p.snapshot.resolution.resources.boonCustody, []);
 });
+
+test('zero fear allows direct damage and excludes fear even when there was no damage', () => {
+  for (const [damage, fear] of [
+    [1, 0],
+    [0, 0],
+    [0, 1],
+    [1, 1],
+  ]) {
+    const f = runtimeBoons();
+    const grant = boonGrant();
+    grant.addition.predicate = 'zero-fear';
+    grant.outcome = inventedOutcome('hero-1', { damage, fear });
+    grant.outcome.suffered = { damage, fear };
+    f.open([grant]);
+    finish(f);
+    assert.deepEqual(
+      f.p.snapshot.resolution.resources.boonCustody.map((b) => b.kind),
+      fear ? [] : ['determined'],
+    );
+    assert.doesNotThrow(() => validatePhysical(f.p));
+  }
+});

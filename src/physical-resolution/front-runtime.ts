@@ -27,7 +27,7 @@ import { boonProgramProblems } from './boon-continuation';
 import { validateScenarioTitle } from './scenario-title';
 import { validateItemGrant } from './item-inventory';
 import type { ScenarioTitleGrant } from '../shared/scenario-title';
-import { AttackModifierSchema } from '../shared/combat';
+import { additionApplies, AttackModifierSchema } from '../shared/combat';
 import type { BoonKind } from '../shared/boons';
 import { BoonKindSchema } from '../shared/combat';
 import {
@@ -2240,13 +2240,8 @@ class FrontReplay {
     };
   }
   private additionEligible(hero: number, addition: CombatAddition, outcome: AttackOutcome) {
-    const p = addition.predicate;
-    return (
-      p === 'always' ||
-      (p === 'damage-positive' && outcome.suffered.damage > 0) ||
-      (p === 'fear-positive' && outcome.suffered.fear > 0) ||
-      (p === 'zero-damage-and-fear' && !total(outcome.suffered)) ||
-      (p === 'recipient-in-darkness' && this.condition(hero, 'self-space-in-darkness'))
+    return additionApplies(addition.predicate, outcome.suffered, () =>
+      this.condition(hero, 'self-space-in-darkness'),
     );
   }
   private addition(hero: number, addition: CombatAddition, outcome: AttackOutcome, path: string) {

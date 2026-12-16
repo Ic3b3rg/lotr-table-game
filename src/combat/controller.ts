@@ -1,3 +1,4 @@
+import { additionApplies } from '../shared/combat';
 import { battleLogicGroup, returnBattleBanner } from '../scenario/battle-phase-runtime';
 import type { State } from '../server/state';
 import type {
@@ -765,18 +766,13 @@ function additionDue(state: State, a: CombatAttempt) {
     battleCombat(state) || state.mapGeneration?.status === 'frozen',
     'Conseguenza senza contesto.',
   );
-  return (
-    p === 'always' ||
-    (p === 'damage-positive' && o.suffered.damage > 0) ||
-    (p === 'fear-positive' && o.suffered.fear > 0) ||
-    (p === 'zero-damage-and-fear' && !o.suffered.damage && !o.suffered.fear) ||
-    (p === 'recipient-in-darkness' &&
-      (battleCombat(state) || combatArtifact(state).source.shadow
-        ? combatDarknessHeroes(state).includes(
-            state.preparation!.heroes.findIndex((h) => h.heroId === a.heroId),
-          )
-        : state.mapGeneration?.status === 'frozen' &&
-          state.mapGeneration.projection.spaces.find((s) => s.id === source)!.hasDarkness))
+  return additionApplies(p, o.suffered, () =>
+    battleCombat(state) || combatArtifact(state).source.shadow
+      ? combatDarknessHeroes(state).includes(
+          state.preparation!.heroes.findIndex((h) => h.heroId === a.heroId),
+        )
+      : state.mapGeneration?.status === 'frozen' &&
+        state.mapGeneration.projection.spaces.find((s) => s.id === source)!.hasDarkness,
   );
 }
 function frontierOptions(state: State, a: CombatAttempt) {
