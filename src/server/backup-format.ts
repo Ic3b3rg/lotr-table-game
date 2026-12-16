@@ -1,7 +1,14 @@
+import { ApiError } from './errors';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import { scenarioReceiptProblem } from '../scenario/validate';
 import { digest } from '../map-freeze/hash';
 import { z } from 'zod';
-import { IntentIdSchema, ReceiptSchema } from '../shared/protocol';
+import {
+  BackupPreviewSchema,
+  MAX_BACKUP_BYTES,
+  IntentIdSchema,
+  ReceiptSchema,
+} from '../shared/protocol';
 import { StateSchema, parseState } from './state';
 import { journeyBudgetProblem } from './journey-map';
 import { generationReceiptProblem } from './generation-state';
@@ -129,8 +136,51 @@ export const BackupSchema = z
       return z.NEVER;
     }
   });
+// Only the preview travels in clear JSON. Unpack once, then use the same
+// checksum, migration and full receipt validation as a version 1 backup.
+const expandedLimit = 4 * MAX_BACKUP_BYTES;
+export function compactBackup(backup: {
+  payload: BackupPayload;
+  checksum: string;
+  exportedAt: string;
+}) {
+  const preview = BackupPreviewSchema.parse(backup);
+  const raw = Buffer.from(JSON.stringify(backup.payload));
+  const tooLarge = new ApiError(413, 'TOO_LARGE', 'La partita supera il limite di ripristino.');
+  if (raw.length > expandedLimit) throw tooLarge;
+  const result = {
+    ...preview,
+    formatVersion: 2,
+    checksum: backup.checksum,
+    compressed: gzipSync(raw, { level: 1 }).toString('base64'),
+  };
+  if (Buffer.byteLength(JSON.stringify(result)) > MAX_BACKUP_BYTES) throw tooLarge;
+  return result;
+}
+const compact = BackupPreviewSchema.extend({
+  formatVersion: z.literal(2),
+  checksum: HashSchema,
+  compressed: z.string().min(1).max(MAX_BACKUP_BYTES),
+})
+  .strict()
+  .transform(({ compressed, ...preview }, ctx) => {
+    try {
+      const bytes = Buffer.from(compressed, 'base64');
+      if (bytes.toString('base64') !== compressed) throw new Error();
+      const payload: unknown = JSON.parse(
+        gunzipSync(bytes, { maxOutputLength: expandedLimit }).toString('utf8'),
+      );
+      const original = { ...preview, formatVersion: 1, payload };
+      if (digest(BackupPreviewSchema.parse(original).payload) !== digest(preview.payload))
+        throw new Error();
+      return original;
+    } catch {
+      ctx.addIssue({ code: 'custom', message: 'La copia compressa è danneggiata o incompleta.' });
+      return z.NEVER;
+    }
+  });
 export const RestoreSchema = z.strictObject({
-  backup: BackupSchema,
+  backup: z.union([BackupSchema, compact.pipe(BackupSchema)]),
   generation: z.uuid(),
   expectedRevision: z.int().nonnegative(),
   confirmed: z.literal(true),

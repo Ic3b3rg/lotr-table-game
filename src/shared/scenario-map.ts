@@ -79,12 +79,16 @@ export function scenarioMapView(session: Pick<Session, 'scenario' | 'journey' | 
           kind:
             p.kind === 'threat'
               ? ('threat' as const)
-              : p.kind === 'search'
+              : p.kind === 'search' || p.kind === 'person'
                 ? ('search' as const)
                 : ('terrain' as const),
           label: (
             {
               bush: 'Cespuglio',
+              statue: 'Statua',
+              table: 'Tavolo',
+              barrels: 'Barili',
+              person: 'Persona',
               fire: 'Fuoco',
               rock: 'Roccia',
               threat: 'Minaccia',
@@ -114,7 +118,13 @@ export function scenarioMapView(session: Pick<Session, 'scenario' | 'journey' | 
           : [],
       },
       unexplored,
-      nodes: [],
+      nodes: sc.instances
+        .filter((i) => i.kind === 'encounter' && i.visible)
+        .map((i) => ({
+          instanceId: i.id,
+          spaceId: sc.spaceBindings.find((b) => b.sourceId === i.spaceId)!.id,
+          content: sc.pack.manifest.prefabs.find((p) => p.source === i.prefab)!,
+        })),
       groups,
       markers,
     };

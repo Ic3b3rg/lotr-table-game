@@ -19,7 +19,9 @@ import { defeatedHeroes } from '../server/physical-defeat';
 
 let boardCache: { key: string; artifact: ReturnType<typeof verifyBattleMapArtifact> } | undefined;
 /** Complete content key: replay may reuse a verified board, while same-object edits still revalidate. */
-export function verifiedBattleBoard(cap: CampDepartureCapability) {
+export function verifiedBattleBoard(
+  cap: Pick<CampDepartureCapability, 'board' | 'boardFingerprint'>,
+) {
   const key = digest({ board: cap.board, fingerprint: cap.boardFingerprint });
   if (boardCache?.key !== key)
     boardCache = {
@@ -155,12 +157,37 @@ export function validateBattleCombatSource(departure: CampDepartureCapability) {
 }
 
 export function battleCombat(state: State) {
-  return state.scenario?.pack?.manifest?.battleStartup?.combat;
+  const manifest = state.scenario?.pack?.manifest;
+  const cap = manifest?.battleStartup;
+  if (cap?.version !== 'source-camp-departure-A4-v1' || !manifest?.combat) return cap?.combat;
+  const board = verifiedBattleBoard(cap);
+  const layout = board.compiled.layouts.find((l) => l.id === board.compiled.selectedAlternative)!;
+  return {
+    combat: manifest.combat,
+    boardFingerprint: cap.boardFingerprint,
+    darkness: { disabled: false, global: 'innDark', override: 'innDarkOverride' },
+    threats: layout.placements
+      .filter((p) => p.kind === 'threat')
+      .map((p) => ({ anchor: p.id, source: p.record! })),
+    terrain: cap.instructions.flatMap((i) =>
+      i.op === 'furnish'
+        ? i.kinds.flatMap((kind, n) =>
+            kind === 'fire'
+              ? [{ kind, anchor: i.anchors[n]!, window: 'attack-gated' as const }]
+              : [],
+          )
+        : [],
+    ),
+    testTerrain: cap.testTerrain,
+  };
 }
 
 export function battleSpatial(state: State) {
   const departure = state.scenario?.pack.manifest.battleStartup;
-  invariant(departure?.combat && state.scenario?.battle, 'Contesto fonte battaglia assente.');
+  invariant(
+    departure && battleCombat(state) && state.scenario?.battle,
+    'Contesto fonte battaglia assente.',
+  );
   const board = verifiedBattleBoard(departure),
     layout = board.compiled.layouts.find((l) => l.id === board.compiled.selectedAlternative)!;
   return { departure, layout };

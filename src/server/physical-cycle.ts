@@ -36,6 +36,7 @@ import { beginHeroFailure, advanceConclusion } from '../scenario/conclusion';
 import type { LastStandArtifact } from '../physical-resolution/last-stand-program';
 import { syncPhysicalDefeat, defeatedHeroes } from './physical-defeat';
 import { liveGroupRules } from '../scenario/live-groups';
+import { investigation, resolveInvestigationThreat } from '../scenario/fourth-opening';
 import { battleCombat, battleDarknessHeroes } from '../scenario/battle-combat';
 import { requiresProvocation } from '../scenario/deployment';
 import { EncounterIntentSchema } from '../shared/scenario';
@@ -92,6 +93,7 @@ function owned(state: State, heroId: string, playerId: string) {
   return hero;
 }
 function darknessHeroes(state: State) {
+  if (investigation(state)) return []; // No darkness in the inn before the brawl.
   if (battleCombat(state)) return battleDarknessHeroes(state);
   if (state.scenario?.pack.manifest.rounds) return sourceDarknessHeroes(state);
   invariant(state.mapGeneration?.status === 'frozen', 'Contesto fisico senza mappa congelata.');
@@ -130,7 +132,7 @@ function finish(
     round.phase = 'rally';
     round.shadowStep = null;
   }
-  if (state.scenario!.pack.manifest.liveGroups) syncPhysicalDefeat(state);
+  if (state.scenario!.pack.manifest.liveGroups || investigation(state)) syncPhysicalDefeat(state);
 }
 function openSourceDarkness(state: State, record: CycleState['records'][number]) {
   const affected = darknessHeroes(state);
@@ -620,7 +622,9 @@ function executeIntent(
   } else if (c.type === 'BEGIN_SHADOW') {
     if (round.phase !== 'action' || round.activeHeroId || round.heroes.some((h) => !h.turnEnded))
       fail('TURNS_PENDING', 'Tutti gli eroi devono concludere il turno.');
-    if (state.scenario!.rounds) {
+    if (investigation(state) && beginHeroFailure(state, 'shadow-start', record.requestId)) {
+      advanceConclusion(state);
+    } else if (state.scenario!.rounds) {
       const started = beginSourceShadow(state, record.requestId, record.shadowEntropy);
       if (started) {
         if (state.scenario!.pack.manifest.combat?.source.shadow) continueActivations(state, record);
@@ -648,7 +652,10 @@ function executeIntent(
           'L’Ombra fonte non usa conferme manuali per nemici e oscurità.',
         );
       if (applySourceThreat(state, record.requestId))
-        runId = runSource(state, record, [{ kind: 'rally-reset', hero: 0 }]);
+        runId = runSource(state, record, [
+          ...resolveInvestigationThreat(state),
+          { kind: 'rally-reset', hero: 0 },
+        ]);
     } else if (
       c.step === 'darkness' &&
       (darknessHeroes(state).length ||

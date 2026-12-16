@@ -1,3 +1,5 @@
+import { startBrawl } from './inn';
+import { investigation } from './fourth-opening';
 import { journeyBoundaryRequest, startJourneyEquipment } from './journey-startup';
 import {
   journeyMain,
@@ -362,7 +364,7 @@ function preflightContinuation(state: State, start: (work: State, probe: SourceP
       };
     try {
       start(work, probe);
-      if (work.scenario!.pack.manifest.lair) advanceConclusion(work);
+      if (work.scenario!.pack.manifest.lair || investigation(work)) advanceConclusion(work);
       for (let n = 0; work.scenario!.pending; n++) {
         invariant(n < 2000, 'Continuazione fonte ciclica.');
         const s = work.scenario!,
@@ -417,7 +419,7 @@ function preflightContinuation(state: State, start: (work: State, probe: SourceP
           answerCampaign(work, q.actorPlayerId ?? work.players[0]!.id, command);
         else
           resumeScenario(work, q.actorPlayerId ?? work.players[0]!.id, command, undefined, probe);
-        if (s.pack.manifest.lair) advanceConclusion(work);
+        if (s.pack.manifest.lair || investigation(work)) advanceConclusion(work);
       }
       invariant(
         !work.scenario!.tasks.length &&
@@ -499,7 +501,8 @@ function execute(
     else if (a.op === 'challenge' || a.op === 'sourceTest') {
       const successes =
           a.op === 'sourceTest' &&
-          (baseProductsDefinition(sc.pack, i.definition) ||
+          (investigation(state) ||
+            baseProductsDefinition(sc.pack, i.definition) ||
             itemDefinition(sc.pack, i.definition) ||
             threatTokenDefinition(sc.pack, i.definition))
             ? probeChoice(probe, 2) * a.target
@@ -897,13 +900,14 @@ function execute(
         sc,
         i,
         a.target,
-        floors.some(
-          (floor) =>
-            floor &&
-            floor.definition === i.definition &&
-            floor.state === i.state &&
-            floor.action === a.index,
-        )
+        (investigation(state) && a.target.scope === 'global' && a.target.name === 'battleThreat') ||
+          floors.some(
+            (floor) =>
+              floor &&
+              floor.definition === i.definition &&
+              floor.state === i.state &&
+              floor.action === a.index,
+          )
           ? Math.max(0, next)
           : next,
       );
@@ -953,6 +957,7 @@ function execute(
       return;
     }
     case 'broadcast':
+      if (investigation(state) && a.event === 'B3_BAR_BRAWL') startBrawl(state);
       broadcast(sc, a.event);
       if (
         (sc.pack.manifest.firstCombat &&
@@ -1014,6 +1019,13 @@ function execute(
       break;
     case 'hideNode':
       i.visible = false;
+      if (investigation(state) && sc.battle) {
+        sc.battle.placements = sc.battle.placements.filter((p) => p.anchor !== i.id);
+        invariant(
+          sc.battle.placements.filter((p) => p.kind === 'threat').length === sc.globals.innFires,
+          'Numero degli incendi incoerente.',
+        );
+      }
       break;
     case 'threat':
       if (!sc.threats.some((t) => t.source === a.source))
@@ -2072,6 +2084,7 @@ export function resumeScenario(
   if (
     !sc ||
     (sc.phase !== 'setup' &&
+      !investigation(state) &&
       !['original-encounter-v1', 'battle-combat-v1'].includes(sc.pack.manifest.scope)) ||
     sc.id !== command.scenarioId ||
     sc.packFingerprint !== command.packFingerprint ||
@@ -2472,7 +2485,7 @@ export function interactScenario(
     throw new ApiError(409, code, message);
   };
   if (
-    sc.pack.manifest.scope !== 'original-encounter-v1' ||
+    (sc.pack.manifest.scope !== 'original-encounter-v1' && !investigation(state)) ||
     sc.phase !== 'action' ||
     !sc.play ||
     !state.physical?.lastStand
@@ -2547,7 +2560,8 @@ export function interactScenario(
     if (
       (!linkedDefinition(sc.pack, i!.definition) &&
         !firstCombatDefinition(sc.pack, i!.definition) &&
-        !journeyMain(state)) ||
+        !journeyMain(state) &&
+        !investigation(state)) ||
       !option
     )
       fail('SCENARIO_CHOICE_CHANGED', 'Scegli un’interazione disponibile nella visita corrente.');

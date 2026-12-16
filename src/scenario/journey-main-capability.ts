@@ -83,7 +83,12 @@ export function validateJourneyMainCapability(pack: ScenarioPack): void {
       combat?.source.format === 'combat-closure-A3-main-v1' &&
       combat.source.shadow?.version === 'source-shadow-activations-v1' &&
       !pack.manifest.battleStartup &&
-      !pack.manifest.campDeparture &&
+      (!pack.manifest.campDeparture ||
+        (pack.manifest.campDeparture.version === 'source-camp-departure-A4-v1' &&
+          pack.manifest.campDeparture.target.model === failure.next.source &&
+          pack.manifest.campDeparture.instructions.some(
+            (i) => i.op === 'previous-victory' && i.binding === cap.bindings.won,
+          ))) &&
       !pack.manifest.linked &&
       !pack.manifest.lair &&
       !pack.timers.length &&

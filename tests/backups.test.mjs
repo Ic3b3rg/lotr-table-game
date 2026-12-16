@@ -158,3 +158,41 @@ test('esportazioni durante una conferma contengono sempre stato e ricevute della
   }
   assert.equal((await resolve).status, 200);
 });
+
+test('la copia compatta si ripristina sul PC vuoto e rifiuta anteprima o dati alterati', async (t) => {
+  const host = await startHost();
+  const target = await startHost();
+  t.after(() => Promise.all([host.dispose(), target.dispose()]));
+  const { cookie } = await joinPlayer(host, 'Ada');
+  const get = async (path) => (await host.request(path, undefined, cookie)).json();
+  const backup = await get('/api/backups?compact=1');
+  assert.equal(backup.formatVersion, 2);
+  assert.equal(backup.payload.state.players[0].name, 'Ada');
+  assert.equal(backup.payload.state.players[0].recoveryHash, undefined);
+  const original = await get('/api/backups');
+  assert.equal(original.formatVersion, 1);
+  const session = async () => (await target.request('/api/session')).json();
+  const before = await session();
+  const restore = (copy) =>
+    target.request('/api/restores', {
+      backup: copy,
+      generation: before.generation,
+      expectedRevision: before.revision,
+      confirmed: true,
+    });
+  for (const edit of [
+    (b) => (b.compressed = b.compressed.slice(8)),
+    (b) => (b.payload.state.players[0].name = 'Altra'),
+    (b) => (b.checksum = '0'.repeat(64)),
+  ]) {
+    const changed = structuredClone(backup);
+    edit(changed);
+    assert.equal((await restore(changed)).ok, false);
+    assert.deepEqual(await session(), before);
+  }
+  assert.equal((await restore(backup)).status, 200);
+  assert.deepEqual(
+    (await session()).players,
+    original.payload.state.players.map(({ id, name }) => ({ id, name })),
+  );
+});

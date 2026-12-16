@@ -55,8 +55,7 @@ export function createScenario(sync: () => Promise<void>, reader: CardReader) {
       q.kind === 'sprint' ||
       q.kind === 'source-attack' ||
       q.kind === 'hero-choice';
-    if (sc?.mainMission && sc.conclusion && sc.conclusion.stage !== 'conclusion')
-      next.hidden = true;
+    if (sc?.conclusion) next.hidden = true;
     next.textContent =
       q?.kind === 'scout'
         ? 'Rivela Scoperta 2'
@@ -168,6 +167,10 @@ export function createScenario(sync: () => Promise<void>, reader: CardReader) {
                                           : turnsEnded
                                             ? 'I turni sono conclusi. I progressi sono salvati; la Fase di Ombra originale non è ancora disponibile.'
                                             : 'Avvio completato · scegliete il prossimo eroe di turno.';
+    const atInn = sc?.pack.manifest.battleStartup?.version === 'source-camp-departure-A4-v1';
+    const fires = atInn
+      ? (sc.battle?.placements.filter((p) => p.kind === 'threat').length ?? 0)
+      : 0;
     const battleMessage =
       sc?.battleRound && sc.phase === 'action'
         ? q
@@ -176,12 +179,18 @@ export function createScenario(sync: () => Promise<void>, reader: CardReader) {
             ? 'Ombra · seguite attivazioni, oscurità, eventi e aumento della minaccia nel pannello del round.'
             : current.round?.phase === 'rally'
               ? 'Riorganizzazione · ogni proprietario completa la propria Scoperta.'
-              : message
+              : atInn
+                ? fires
+                  ? `Restano ${fires} incendi. Raggiungi una fiamma e selezionala sulla mappa per tentare di spegnerla.`
+                  : activeHero
+                    ? `${activeHero.name.text} è di turno. Raggiungi un ospite sulla mappa e tocca il suo nome per scegliere come interagire.`
+                    : 'Scegliete il prossimo eroe. Potete leggere le opzioni di ogni ospite senza spendere azioni.'
+                : message
         : sc?.battle
           ? sc.phase === 'setup'
             ? q?.actorPlayerId
               ? `${actor?.name ?? 'Il proprietario indicato'} completa le carte di ${hero?.name.text ?? 'questo eroe'}. ${current.physical?.active?.kind === 'decision' ? current.physical.active.title : 'Segui la capacità indicata.'} Le altre viste attendono. Ricaricare conserva questa scelta.`
-              : 'Avventura2 · seguite il piazzamento indicato sulla nuova mappa. Le scelte personali e ogni passaggio sono salvati.'
+              : `Avventura ${atInn ? 4 : 2} · seguite il piazzamento sulla mappa. Le scelte vengono salvate automaticamente.`
             : activeHero
               ? current.combat
                 ? `Avventura2 · ${activeHero.name.text} è di turno. Attacca dal pannello dei nemici oppure viaggia dalla mappa; i muri bloccano il passaggio.`
@@ -236,7 +245,7 @@ export function createScenario(sync: () => Promise<void>, reader: CardReader) {
     if (sc?.pack.manifest.linked)
       element('#scenario-limit').textContent +=
         ' Nei due luoghi collegati, seguite visita, recupero e ritorno. La consegna indicata costa 1 azione; chi ha agito sceglie il destinatario del titolo, che lo prepara subito.';
-    if (sc?.battle)
+    if (sc?.battle && !sc.battleRound)
       element('#scenario-limit').textContent =
         `Minaccia ${sc.globals.battleThreat ?? 0} · soglia ${sc.globals.battleThreshold ?? 0} · limite ${sc.globals.battleLimit ?? 0}. Sapienza ${sc.play?.lore ?? sc.battle.campaign.lore}. ${
           current.combat
@@ -245,7 +254,7 @@ export function createScenario(sync: () => Promise<void>, reader: CardReader) {
         }`;
     if (sc?.battleRound)
       element('#scenario-limit').textContent =
-        `Minaccia ${sc.battleRound.threat} · limite ${sc.battleRound.limit}. Sapienza ${sc.play?.lore ?? 0}. Le attivazioni, gli eventi e le Scoperte seguono l’ordine dell’avventura. Le interazioni dei segnalini restano in attesa delle proprie istruzioni.`;
+        `Minaccia ${sc.battleRound.threat} · limite ${sc.battleRound.limit}. Sapienza ${sc.play?.lore ?? 0}. ${atInn ? (fires ? 'Ogni incendio aumenta la minaccia di 1 durante l’Ombra. Per spegnerlo spendi 1 azione e supera la prova di Agilità.' : 'Interagire costa 1 azione. Confrontate gli indizi prima di confermare l’accusa.') : 'Le attivazioni, gli eventi e le Scoperte seguono l’ordine dell’avventura. Le interazioni dei segnalini restano in attesa delle proprie istruzioni.'}`;
     if (sc?.journeyStartup)
       element('#scenario-limit').textContent = sc.pack.manifest.journeyStartup?.provocationPolicy
         ? 'Il primo turno, il viaggio e le provocazioni sono disponibili. Il seguito degli incontri, gli attacchi e la prossima Ombra attendono le proprie istruzioni.'

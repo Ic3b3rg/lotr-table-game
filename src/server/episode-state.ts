@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import { StateSchema, EpisodeArchiveSchema, type State, type EpisodeArchive } from './state';
 import type { CycleState } from '../shared/physical-cycle';
@@ -34,7 +35,7 @@ export function archiveDomain(state: State): EpisodeArchive {
 }
 export function archivedState(state: State): State {
   invariant(
-    state.episodes && state.episodes.length >= 1 && state.episodes.length <= 2,
+    state.episodes && state.episodes.length >= 1 && state.episodes.length <= 3,
     'Episodio archiviato assente.',
   );
   const work = { ...state };
@@ -54,7 +55,7 @@ export function activateEpisode(
   seed: string,
   decks: CampDeckArtifact,
 ) {
-  if (source.s.version !== 'source-camp-departure-v1')
+  if ('generator' in source.s)
     return activateJourneyEpisode(
       state,
       actor,
@@ -65,14 +66,19 @@ export function activateEpisode(
       decks,
       source.deckSource,
     );
-  const prospective = source.s.continuation !== undefined;
+  const fourth = source.s.target.id === 4;
+  const prospective = fourth || source.s.continuation !== undefined;
   const archived = archiveDomain(state),
     cap = source.s,
     c = archived.scenario!.conclusion!,
     campaign = c.campaign!,
     sourceFingerprint = digest(cap),
     archiveFingerprint = digest(archived);
-  const id = cycleUUID({ kind: 'episode2', archiveFingerprint, sourceFingerprint, seed });
+  const archives = [...(state.episodes ?? []), archived];
+  const chainFingerprint = prospective ? digest(archives) : undefined;
+  const id = fourth
+    ? cycleUUID({ kind: 'episode4', chainFingerprint, sourceFingerprint, seed })
+    : cycleUUID({ kind: 'episode2', archiveFingerprint, sourceFingerprint, seed });
   const balances = structuredClone(campaign.training!);
   for (const h of campaign.heroes)
     if (!balances.balances.some((b) => b.heroId === h.heroId && b.roleId === h.roleId))
@@ -152,13 +158,13 @@ export function activateEpisode(
     ? {
         ...legacyReceipt,
         version: 'camp-departure-v2' as const,
-        episodeNumber: 2 as const,
-        chainFingerprint: digest([archived]),
+        episodeNumber: cap.target.id,
+        chainFingerprint: chainFingerprint!,
       }
     : legacyReceipt;
   const boundary: EpisodeBoundary = EpisodeBoundarySchema.parse({
     version: prospective ? 'camp-departure-v2' : 'camp-departure-v1',
-    ...(prospective ? { generation: state.generation, chainFingerprint: digest([archived]) } : {}),
+    ...(prospective ? { generation: state.generation, chainFingerprint } : {}),
     ...actor,
     expectedRevision: state.revision,
     input: structuredClone(input),
@@ -179,7 +185,7 @@ export function activateEpisode(
       playerId: h.playerId,
       spaceId: journey.definition.startSpaceId,
     })),
-    digest({ stream: 'episode2-physical-v1', seed }),
+    digest({ stream: fourth ? 'episode4-physical-v1' : 'episode2-physical-v1', seed }),
     old.rawSha256,
     {
       artifact: source.fronts,
@@ -207,6 +213,9 @@ export function activateEpisode(
     })),
   };
   physical.cycle = {
+    ...(fourth && source.fronts.interactionLook
+      ? { interactionLookRules: source.fronts.interactionLook.version }
+      : {}),
     version: state.schemaVersion === 37 ? 5 : prospective ? 4 : 3,
     seed: {
       departure: boundary,
@@ -219,7 +228,7 @@ export function activateEpisode(
     pending: null,
   };
   Object.assign(state, {
-    episodes: [archived],
+    episodes: archives,
     scenario,
     physical,
     preparation,
@@ -230,7 +239,7 @@ export function activateEpisode(
     mapGeneration: null,
   });
   delete state.combat;
-  if (cap.combat) state.combat = initialCombat(state);
+  if (cap.combat || fourth) state.combat = initialCombat(state);
   state.scenario!.commands.push({
     playerId: actor.playerId,
     requestId: actor.requestId,
@@ -273,6 +282,7 @@ function episodeProof(state: State, cycle: CycleState, mutable = false): Proof {
         ? state.episodes.length === 1 && cycle.seed.departure.version === 'camp-departure-v1'
         : cycle.seed.departure.version === 'camp-departure-v2' &&
           state.episodes.length === cycle.seed.departure.receipt.episodeNumber - 1 &&
+          (state.episodes.length < 3 || cycle.version === 5) &&
           digest(state.episodes) === cycle.seed.departure.chainFingerprint),
     'Origine episodio2 mancante.',
   );
@@ -401,7 +411,8 @@ export function validateEpisodeState(state: State) {
   const { work } = episodeProof(state, cycle);
   for (const key of keys)
     invariant(
-      digest(work[key] ?? null) === digest(state[key] ?? null),
+      isDeepStrictEqual(work[key], state[key]) ||
+        digest(work[key] ?? null) === digest(state[key] ?? null),
       `Episodio2 non riconciliato: ${key}.`,
     );
 }
@@ -409,19 +420,39 @@ function intentFingerprint(command: unknown) {
   const { requestId: _, generation: __, ...intent } = CommandSchema.parse(command);
   return createHash('sha256').update(JSON.stringify(intent)).digest('hex');
 }
+// Only retain a successful check of the immutable past. Each new player action
+// still checks the current episode, the departure receipt and the archive hash.
+let verifiedHistory: string | undefined;
 export function validateEpisodeReceipts(
   state: State,
   commands: { playerId: string; requestId: string; fingerprint?: string; receipt: Receipt }[],
 ) {
   const cycle = state.physical!.cycle!,
     b = cycle.seed.departure!,
-    archive = archivedState(state);
-  // The active generation changes on restore. Each archived receipt proof
-  // belongs to the generation frozen at its own following boundary.
-  if (cycle.version === 5 && b.version === 'camp-departure-v2') archive.generation = b.generation;
-  const old = commands.filter((c) => c.receipt.appliedRevision <= archive.revision);
-  const problem = scenarioReceiptProblem(archive, old);
-  invariant(!problem, problem ?? 'Ricevute episodio1 mancanti.');
+    { receipts } = episodeProof(state, cycle),
+    archive = state.episodes!.at(-1)!,
+    old = commands.filter((c) => c.receipt.appliedRevision <= archive.revision);
+  // episodeProof verified this hash against the actual archives above.
+  const key =
+    cycle.version === 5 && b.version === 'camp-departure-v2'
+      ? digest({
+          chain: b.chainFingerprint,
+          generation: b.generation,
+          schema: state.schemaVersion,
+          id: state.id,
+          players: state.players,
+          demo: state.demo,
+          commands: old,
+        })
+      : undefined;
+  if (!key || key !== verifiedHistory) {
+    const previous = archivedState(state);
+    if (cycle.version === 5 && b.version === 'camp-departure-v2')
+      previous.generation = b.generation;
+    const problem = scenarioReceiptProblem(previous, old);
+    invariant(!problem, problem ?? 'Ricevute episodio precedente mancanti.');
+    verifiedHistory = key;
+  }
   const q = archive.scenario!.pending!,
     command = {
       type: 'SCENARIO_INPUT',
@@ -443,8 +474,7 @@ export function validateEpisodeReceipts(
       digest(stored.receipt) === digest(boundaryReceipt(b)),
     'Ricevuta del confine episodio incoerente.',
   );
-  const { receipts } = episodeProof(state, cycle),
-    active = commands.filter((c) => c.receipt.appliedRevision > b.expectedRevision + 1);
+  const active = commands.filter((c) => c.receipt.appliedRevision > b.expectedRevision + 1);
   invariant(active.length === cycle.records.length, 'Ricevute episodio2 incomplete.');
   cycle.records.forEach((r, n) => {
     const stored = active.find((c) => c.playerId === r.playerId && c.requestId === r.requestId);

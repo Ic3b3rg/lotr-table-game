@@ -6,7 +6,11 @@ import { battleCombat } from './battle-combat';
 
 /** Opt in only at the frozen source, never by rewriting a persisted run. */
 export function liveGroupRules(state: State) {
-  if (battleCombat(state)) return { groupRules: 'source-live-groups-v1' as const };
+  if (
+    battleCombat(state) ||
+    state.scenario?.pack?.manifest?.battleStartup?.version === 'source-camp-departure-A4-v1'
+  )
+    return { groupRules: 'source-live-groups-v1' as const };
   const cap = state.scenario!.pack.manifest.liveGroups;
   return cap ? { groupRules: cap.version } : {};
 }

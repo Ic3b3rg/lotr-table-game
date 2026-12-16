@@ -83,11 +83,7 @@ export function createConclusion(sync: () => Promise<void>, reader: CardReader) 
         c.stage === 'camp-preparation'
           ? 'Prepara la prossima avventura'
           : c.stage === 'camp'
-            ? sc!.mainMission
-              ? 'Il terzo campo'
-              : sc!.pack.identity.adventureId === 2
-                ? 'Il secondo campo'
-                : 'Il primo campo'
+            ? `Campo · Avventura ${sc!.pack.identity.adventureId}`
             : c.stage === 'conclusion'
               ? c.outcome === 'victory'
                 ? 'L’avventura è vinta'
@@ -106,7 +102,9 @@ export function createConclusion(sync: () => Promise<void>, reader: CardReader) 
             ? ' Tutti hanno confermato. Concordate l’ordine di pesca e partite dalla preparazione.'
             : ' Ogni proprietario controlla e conferma le proprie scelte. La preparazione indica il prossimo passo per partire.'
           : c.stage === 'camp'
-            ? ' Il campo è salvato. Ogni proprietario può scegliere il ruolo del proprio eroe per il seguito.'
+            ? sc!.campContinuation
+              ? ' Il campo è salvato. Ora potete fare acquisti e scegliere i ruoli per il seguito.'
+              : ' Il campo è salvato. Potete fare acquisti e preparare gli eroi per il seguito.'
             : player
               ? ' Un partecipante conferma per il gruppo; gli altri leggono e attendono.'
               : ' Un partecipante prosegue dalla propria vista personale.');

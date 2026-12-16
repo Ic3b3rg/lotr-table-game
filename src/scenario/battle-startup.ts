@@ -1,6 +1,8 @@
+import { innPack, seatGuests } from './inn';
+import { SourceRandom } from '../map-generation/primitives';
 import { generateBattleDeployment } from './battle-deployment';
 import type { State } from '../server/state';
-import type { CampDepartureCapability, BattleInstruction } from '../shared/camp-departure';
+import type { BattleDeparture, BattleInstruction } from '../shared/camp-departure';
 import type { PhysicalProgram } from '../shared/physical';
 import type { ScenarioCommand } from '../shared/protocol';
 import {
@@ -21,7 +23,7 @@ import { battleRoundsPack } from './battle-rounds';
 import { compileScenarioPack } from './compiler';
 
 const text = (value: string): SourceText => [{ kind: 'text', style: 'plain', text: value }];
-export function battleGeometry(cap: CampDepartureCapability) {
+export function battleGeometry(cap: BattleDeparture) {
   const board = verifiedBattleBoard(cap);
   const layout = board.compiled.layouts.find((l) => l.id === board.compiled.selectedAlternative)!;
   const all = layout.patches.flatMap((p) => p.vertices),
@@ -92,7 +94,7 @@ export function battleGeometry(cap: CampDepartureCapability) {
   return { board, layout, bindings, definition };
 }
 export function createBattleScenario(
-  cap: CampDepartureCapability,
+  cap: BattleDeparture,
   id: string,
   lore: number,
   balances: NonNullable<
@@ -106,7 +108,11 @@ export function createBattleScenario(
   let pack = ScenarioPackSchema.parse({
     formatVersion: 1,
     algorithm: 'source-startup-ir-v1',
-    identity: { adventureId: 2, adventureSource: cap.target.model, language: 'Italian' },
+    identity: {
+      adventureId: cap.target.id,
+      adventureSource: cap.target.model,
+      language: 'Italian',
+    },
     name: cap.target.name,
     sources: [{ file: 'frozen-departure-capability', sha256: sourceFingerprint }],
     globals: [],
@@ -128,7 +134,9 @@ export function createBattleScenario(
       battleStartup: cap,
     },
   });
-  if (cap.battleRounds) pack = battleRoundsPack(cap, pack);
+  if (cap.version === 'source-camp-departure-A4-v1')
+    pack = innPack(cap, pack, archived, archived.conclusion!.campaign!.heroes.length);
+  else if (cap.battleRounds) pack = battleRoundsPack(cap, pack);
   else if (cap.combat) {
     const prospective = battleCombatPack(cap, pack);
     pack = compileScenarioPack({
@@ -185,12 +193,13 @@ export function createBattleScenario(
         };
       }),
     ],
-    globals: cap.combat
-      ? {
-          ...Object.fromEntries(pack.globals.map((v) => [v.name, structuredClone(v.value)])),
-          ...structuredClone(campaign.sceneGlobals),
-        }
-      : structuredClone(campaign.sceneGlobals),
+    globals:
+      cap.combat || cap.target.id === 4
+        ? {
+            ...Object.fromEntries(pack.globals.map((v) => [v.name, structuredClone(v.value)])),
+            ...structuredClone(campaign.sceneGlobals),
+          }
+        : structuredClone(campaign.sceneGlobals),
     tiles: [{ source: cap.target.model, visible: false, explored: false }],
     spaceBindings: g.bindings,
     tasks: [],
@@ -204,35 +213,40 @@ export function createBattleScenario(
     initialInspiration: campaign.heroes.map((h) => ({ heroId: h.heroId, value: 0 })),
     messageLog: [],
     handoffCount: 0,
-    ...(cap.combat
+    ...(cap.combat || cap.target.id === 4
       ? {
           play: { lore, active: null, attempts: [], tests: [] },
         }
       : {}),
     enemies: { entropy: null, cursor: 0, groups: [], attempts: [] },
-    ...(cap.battleRounds
-      ? {
-          rounds: {
-            version: 'source-battle-rounds-v1',
-            active: null,
-            frames: [],
-            battle: {
-              groups: [],
-              callbacks: [],
-              reserved: structuredClone(cap.reserved),
-              reservedEliteBanners: cap.reservedEliteBanners,
-              bannerPools: {
-                normal: [...cap.deployment.mechanics.normalBanners],
-                elite: cap.deployment.mechanics.eliteBanners.slice(0, 6 - cap.reservedEliteBanners),
-                reservedElite: cap.deployment.mechanics.eliteBanners
-                  .slice(6 - cap.reservedEliteBanners)
-                  .reverse(),
-                returnedGroups: [],
+    ...(cap.target.id === 4
+      ? { rounds: { version: 'source-rounds-v1', active: null, frames: [] } }
+      : cap.battleRounds
+        ? {
+            rounds: {
+              version: 'source-battle-rounds-v1',
+              active: null,
+              frames: [],
+              battle: {
+                groups: [],
+                callbacks: [],
+                reserved: structuredClone(cap.reserved),
+                reservedEliteBanners: cap.reservedEliteBanners,
+                bannerPools: {
+                  normal: [...cap.deployment.mechanics.normalBanners],
+                  elite: cap.deployment.mechanics.eliteBanners.slice(
+                    0,
+                    6 - cap.reservedEliteBanners,
+                  ),
+                  reservedElite: cap.deployment.mechanics.eliteBanners
+                    .slice(6 - cap.reservedEliteBanners)
+                    .reverse(),
+                  returnedGroups: [],
+                },
               },
             },
-          },
-        }
-      : {}),
+          }
+        : {}),
     battle: {
       version: 'source-battle-startup-v1',
       cursor: 0,
@@ -272,7 +286,11 @@ type Children = Extract<PhysicalProgram, { profile: 'source-fronts-v1' }>['child
 function sync(state: State) {
   state.preparation = structuredClone(state.physical!.snapshot.resolution!.resources!.preparation);
 }
-function run(state: State, key: 'initial' | 'scout' | 'loss' | 'after-setup', children: Children) {
+function run(
+  state: State,
+  key: 'initial' | 'scout' | 'loss' | 'after-setup' | 'welcome',
+  children: Children,
+) {
   const sc = state.scenario!,
     b = sc.battle!,
     p = state.physical!,
@@ -390,6 +408,21 @@ function entered(state: State, i: BattleInstruction) {
     action: i.origin.action,
     op: i.op,
   });
+  if (i.op === 'investigation') {
+    const seed = Buffer.from(
+      digest({ stream: 'battle4-unity-range-port-v1', entropy: state.physical!.entropy }),
+      'hex',
+    ).readInt32LE(0);
+    const random = new SourceRandom(seed);
+    sc.globals[i.informant] = random.nextInt(0, 6);
+    sc.globals[i.route] = random.nextInt(0, 3);
+    sc.globals.battleThreat = 0;
+    sc.globals.battleThreshold = 10;
+    sc.globals.battleLimit = 55;
+    sc.threats.push({ source: i.threshold, threshold: 10 });
+  }
+  if (i.op === 'welcome') sc.globals.battleThreat = 5;
+  if (i.op === 'lead') b.placements.push({ anchor: i.anchor, kind: i.kind });
   if (i.op === 'threshold') {
     sc.globals.battleThreat = 0;
     sc.globals.battleThreshold = i.perHero * state.preparation!.heroes.length;
@@ -405,7 +438,7 @@ function entered(state: State, i: BattleInstruction) {
   }
   if (i.op === 'board') sc.tiles[0]!.visible = sc.tiles[0]!.explored = true;
   if (i.op === 'heroes') b.placements.push({ anchor: i.anchor, kind: 'hero' });
-  if (i.op === 'terrain')
+  if (i.op === 'terrain' || i.op === 'furnish')
     i.anchors.forEach((anchor, n) => b.placements.push({ anchor, kind: i.kinds[n]! }));
   if (i.op === 'marker') {
     b.placements.push({ anchor: i.anchor, kind: i.kind });
@@ -481,6 +514,28 @@ export function pumpBattleStartup(state: State) {
     const i = cap.instructions[b.cursor];
     invariant(i, 'Startup oltre il confine.');
     if (!sc.effects.some((e) => e.id === `battle:${b.cursor}`)) entered(state, i);
+    if (
+      i.op === 'investigation' ||
+      (i.op === 'previous-victory' && b.campaign.globals[i.binding] === false)
+    ) {
+      b.cursor++;
+      continue;
+    }
+    if (
+      i.op === 'welcome' &&
+      !state.physical!.runs.some((r) => r.source.effectId === 'battle:' + b.cursor + ':welcome:0')
+    ) {
+      run(
+        state,
+        'welcome',
+        state.preparation!.heroes.map((_, hero) => ({
+          kind: 'inspiration' as const,
+          hero,
+          amount: 1 as const,
+        })),
+      );
+      continue;
+    }
     if (i.op === 'scout') {
       if (b.heroIndex < state.preparation!.heroes.length) {
         run(state, 'scout', [{ kind: 'startup-scout', hero: b.heroIndex, count: 3 }]);
@@ -547,7 +602,7 @@ export function pumpBattleStartup(state: State) {
         ? 'handoff'
         : i.op === 'objective'
           ? 'objective'
-          : ['board', 'heroes', 'terrain', 'marker'].includes(i.op)
+          : ['board', 'heroes', 'terrain', 'marker', 'furnish', 'lead'].includes(i.op)
             ? 'placement'
             : 'message',
       i.text,
@@ -591,6 +646,8 @@ export function answerBattleStartup(
     if (command.input.kind !== 'ack')
       throw new ApiError(409, 'SCENARIO_INPUT_REQUIRED', 'Conferma il passaggio corrente.');
     if (q.kind === 'handoff') {
+      const cap = sc.pack.manifest.battleStartup!;
+      if (cap.version === 'source-camp-departure-A4-v1') seatGuests(sc, cap);
       sc.phase = 'action';
       sc.handoffCount = 1;
       state.round = structuredClone(state.physical!.cycle!.seed.round);

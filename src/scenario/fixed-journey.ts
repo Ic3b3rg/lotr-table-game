@@ -49,7 +49,7 @@ export function parseFixedJourney(raw: unknown) {
 }
 export type FixedJourney = ReturnType<typeof parseFixedJourney>;
 export function loadFixedJourney(path: string) {
-  invariant(statSync(path).size <= 5_100_000, 'Pacchetto avventura troppo grande.');
+  invariant(statSync(path).size <= 8 * 1024 * 1024, 'Pacchetto avventura troppo grande.');
   return parseFixedJourney(JSON.parse(readFileSync(path, 'utf8')));
 }
 export function fixedRoster(fixed: FixedJourney) {

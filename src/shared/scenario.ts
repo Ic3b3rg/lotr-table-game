@@ -1,5 +1,5 @@
 import {
-  CampDepartureCapabilitySchema,
+  BattleDepartureSchema,
   DepartureCapabilitySchema,
   CampDepartureInputSchema,
   BattleStartupStateSchema,
@@ -596,7 +596,7 @@ export const ScenarioPackSchema = z.strictObject({
   formatVersion: z.literal(1),
   algorithm: z.literal('source-startup-ir-v1'),
   identity: z.strictObject({
-    adventureId: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+    adventureId: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
     adventureSource: SourceSchema,
     language: z.literal('Italian'),
   }),
@@ -632,7 +632,7 @@ export const ScenarioPackSchema = z.strictObject({
     journeyStartup: JourneyStartupCapabilitySchema.optional(),
     journeyMain: JourneyMainCapabilitySchema.optional(),
     campDeparture: DepartureCapabilitySchema.optional(),
-    battleStartup: CampDepartureCapabilitySchema.optional(),
+    battleStartup: BattleDepartureSchema.optional(),
     startupPreparation: z
       .strictObject({
         version: z.literal('source-startup-preparation-v1'),
@@ -1580,6 +1580,44 @@ export function scenarioView(sc: Scenario | null): ScenarioView | null {
   const { campDeparture, ...manifest } = sc.pack.manifest;
   const publicPack = structuredClone({ ...sc.pack, manifest });
   if (publicPack.manifest.battleStartup) delete publicPack.manifest.battleStartup.continuation;
+  const opening = publicPack.manifest.battleStartup?.instructions[0];
+  if (opening?.op === 'investigation') {
+    // Both draws remain private even for the shared PC and on reconnect.
+    visible.globals = { ...visible.globals };
+    delete visible.globals[opening.informant];
+    delete visible.globals[opening.route];
+    const inn = publicPack.manifest.battleStartup;
+    if (inn?.version === 'source-camp-departure-A4-v1') {
+      // Inspection only needs the waiting state and the list of actions. Replies
+      // arrive in the pending message once the owner has earned the clue.
+      for (const guest of inn.story.guests) {
+        guest.reply = guest.pass = guest.fail = '—';
+        guest.statements = ['—', '—', '—'];
+      }
+      for (const clue of inn.story.searches) clue.normal = clue.clue = '—';
+      const k = inn.story.keeper;
+      k.guestsPass =
+        k.guestsFail =
+        k.roomPass =
+        k.roomFail =
+        k.food =
+        k.flirt =
+        k.friendly =
+        k.poison =
+          '—';
+      inn.story.victory = ['—', '—'];
+      inn.story.mistaken = inn.story.partial = inn.story.defeat = '—';
+      for (const d of publicPack.definitions)
+        d.states = d.states.filter(
+          (s) => s.index <= 1 || (s.index === 7 && s.actions[0]?.op === 'branchBool'),
+        );
+    }
+    const clue = publicPack.manifest.battleStartup!.instructions.find(
+      (i) => i.op === 'previous-victory',
+    );
+    if (clue?.op === 'previous-victory' && visible.battle?.campaign.globals[clue.binding] !== true)
+      clue.text = '—';
+  }
   const publicEnemies = enemies ? (({ entropy: _entropy, ...rest }) => rest)(enemies) : null;
   let publicConclusion: ScenarioView['conclusion'];
   if (conclusion) {

@@ -35,7 +35,8 @@ export function createEncounterInspection(
   let session: Session | null = null,
     player: Player | null = null,
     catalog: Catalog | null = null,
-    selected: string | null = null;
+    selected: string | null = null,
+    confirming = false;
   const node = () => session?.scenario?.instances.find((i) => i.id === selected);
   const confirmation = (i: ScenarioInstance) =>
     session!.scenario!.mainMission?.entries.find((e) => e.instanceId === i.id)?.action ??
@@ -62,8 +63,12 @@ export function createEncounterInspection(
         : 0;
     const before = session!.physical?.cycle?.heroes.find((h) => h.heroId === hero?.heroId)
       ?.beforeInteract?.[m.nodeType === 'threat' ? 'threat' : 'other'];
+    const inn =
+      sc.pack.manifest.battleStartup?.version === 'source-camp-departure-A4-v1'
+        ? sc.pack.manifest.battleStartup.story
+        : null;
     const supported =
-      sc.pack.manifest.scope === 'original-encounter-v1' &&
+      (inn || sc.pack.manifest.scope === 'original-encounter-v1') &&
       playableScenarioPrefab(sc.pack, i.prefab!) &&
       !!a;
     const allowed =
@@ -90,8 +95,9 @@ export function createEncounterInspection(
     choices.replaceChildren(commit);
     commit.onclick = () => submitChoice();
     delete commit.dataset.encounterChoice;
+    body.replaceChildren(sourceText(a?.text ?? m.inspection));
     if (
-      (sc.mainMission || sc.pack.manifest.firstCombat?.prefab === i.prefab) &&
+      (inn || sc.mainMission || sc.pack.manifest.firstCombat?.prefab === i.prefab) &&
       a?.op === 'choice'
     ) {
       const options = encounterOptions(a, i, sc.globals).filter((o) => o.cost === 'interact');
@@ -103,37 +109,51 @@ export function createEncounterInspection(
         button.dataset.blocked = String(!allowed);
         button.dataset.encounterChoice = option.event;
         button.replaceChildren(sourceText(option.label));
-        button.onclick = () => submitChoice(option.event);
+        if (inn && option.event === 'accuse' && confirming && allowed) {
+          body.textContent = inn.confirm;
+          button.textContent = 'Conferma accusa · 1 azione';
+          choices.replaceChildren(button);
+          button.onclick = () => submitChoice(option.event);
+          break;
+        }
+        button.onclick = () => {
+          if (inn && option.event === 'accuse') {
+            confirming = true;
+            controls();
+            choices.querySelector('button')?.focus();
+          } else void submitChoice(option.event);
+        };
         if (index) choices.append(button);
       }
     }
-    body.replaceChildren(sourceText(a?.text ?? m.inspection));
     const remaining = session!.journey?.travel?.remaining ?? 0;
     info.textContent =
-      sc.mainMission && m.capabilities.includes('journey-main-information')
-        ? 'Leggere e chiudere è gratuito. Tornate quando avete ciò che serve per proseguire.'
-        : !supported
-          ? sc.pack.manifest.clues?.fort.prefab === i.prefab
-            ? 'Il covo è individuato. L’interazione finale e la conclusione dell’avventura richiedono ancora i loro effetti. Ispezionare e annullare è gratuito; nessuna azione viene consumata.'
-            : 'Ispezionare e annullare è gratuito. Questo segnalino richiede effetti ancora in sviluppo.'
-          : a?.op === 'choice' && !option
-            ? 'Questo luogo attende ciò che serve per proseguire. Leggere e allontanarsi è gratuito; la Compagnia può tornare più tardi.'
-            : allowed
-              ? `${catalog?.heroes.find((h) => h.id === hero?.heroId)?.name.text ?? 'Eroe di turno'} · conferma: 1 azione${cost ? ` e ${cost} ispirazione richiesta dalle carte attive` : ``}. Movimenti del viaggio conservati: ${remaining}. Le prove e le scelte sono la continuazione dell’interazione.`
-              : sc.pending
-                ? 'Completa la richiesta dell’avventura. L’ispezione è gratuita.'
-                : !hero
-                  ? 'Inizia il turno di un eroe e raggiungi questa casella. L’ispezione è gratuita.'
-                  : hero.playerId !== player?.id
-                    ? 'Conferma dal posto del proprietario dell’eroe di turno.'
-                    : position?.spaceId !== space
-                      ? 'Raggiungi questa casella prima di confermare. L’ispezione è gratuita.'
-                      : before && !before.available
-                        ? (before.reason ??
-                          'Una capacità prima di interagire non è ancora disponibile.')
-                        : hero.inspiration < cost
-                          ? `Le carte attive richiedono ${cost} ispirazione prima di interagire.`
-                          : 'Questo eroe ha concluso le azioni disponibili.';
+      inn && !a && m.nodeType === 'search' && sc.globals.innFriendly === false
+        ? 'Parlate con la locandiera prima di consultare i libri. Chiudere qui non costa azioni.'
+        : sc.mainMission && m.capabilities.includes('journey-main-information')
+          ? 'Leggere e chiudere è gratuito. Tornate quando avete ciò che serve per proseguire.'
+          : !supported
+            ? sc.pack.manifest.clues?.fort.prefab === i.prefab
+              ? 'Il covo è individuato. L’interazione finale e la conclusione dell’avventura richiedono ancora i loro effetti. Ispezionare e annullare è gratuito; nessuna azione viene consumata.'
+              : 'Ispezionare e annullare è gratuito. Questo segnalino richiede effetti ancora in sviluppo.'
+            : a?.op === 'choice' && !option
+              ? 'Questo luogo attende ciò che serve per proseguire. Leggere e allontanarsi è gratuito; la Compagnia può tornare più tardi.'
+              : allowed
+                ? `${catalog?.heroes.find((h) => h.id === hero?.heroId)?.name.text ?? 'Eroe di turno'} · conferma: 1 azione${cost ? ` e ${cost} ispirazione richiesta dalle carte attive` : ``}. Movimenti del viaggio conservati: ${remaining}. Le prove e le scelte sono la continuazione dell’interazione.`
+                : sc.pending
+                  ? 'Completa la richiesta dell’avventura. L’ispezione è gratuita.'
+                  : !hero
+                    ? 'Inizia il turno di un eroe e raggiungi questa casella. L’ispezione è gratuita.'
+                    : hero.playerId !== player?.id
+                      ? 'Conferma dal posto del proprietario dell’eroe di turno.'
+                      : position?.spaceId !== space
+                        ? 'Raggiungi questa casella prima di confermare. L’ispezione è gratuita.'
+                        : before && !before.available
+                          ? (before.reason ??
+                            'Una capacità prima di interagire non è ancora disponibile.')
+                          : hero.inspiration < cost
+                            ? `Le carte attive richiedono ${cost} ispirazione prima di interagire.`
+                            : 'Questo eroe ha concluso le azioni disponibili.';
     if (!i.visible && dialog.open) dialog.close();
     refreshActions();
   }
@@ -170,6 +190,7 @@ export function createEncounterInspection(
   commit.onclick = () => submitChoice();
   return {
     open(instanceId: string) {
+      confirming = false;
       selected = instanceId;
       const i = node();
       if (!i || !session?.scenario) return;
@@ -179,6 +200,12 @@ export function createEncounterInspection(
       dialog.showModal();
     },
     update(s: Session, p: Player | null, content: Catalog | null = null) {
+      if (
+        s.generation !== session?.generation ||
+        s.revision !== session.revision ||
+        p?.id !== player?.id
+      )
+        confirming = false;
       session = s;
       player = p;
       catalog = content;

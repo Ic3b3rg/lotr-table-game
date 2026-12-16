@@ -270,9 +270,23 @@ export function createJourneyMap(sync: () => Promise<void>) {
           );
           tokens.replaceChildren(
             ...(view?.nodes ?? []).map((n) => {
+              const cap = session.scenario?.pack.manifest.battleStartup;
+              const kind = n.content.nodeType;
+              let label =
+                kind === 'person' ? 'Persona' : kind === 'threat' ? 'Minaccia' : 'Ricerca';
+              if (cap?.version === 'source-camp-departure-A4-v1') {
+                const guest = cap.story.guests.find((g) => g.handler === n.content.fsmSource);
+                const search = cap.instructions
+                  .filter((i) => i.op === 'lead' && i.kind === 'search')
+                  .findIndex((i) => i.op === 'lead' && i.handler === n.content.fsmSource);
+                if (kind === 'person') label = guest?.name ?? 'Locandiera';
+                if (kind === 'threat') label = 'Incendio';
+                if (kind === 'search')
+                  label = ['Cortile', 'Gatto', 'Libri', 'Finestra'][search] ?? label;
+              }
               const b = text(
                 'button',
-                `${n.content.nodeType === 'person' ? 'Persona' : n.content.nodeType === 'threat' ? 'Minaccia' : 'Ricerca'} · ${visibleDefinition.spaces.find((s) => s.id === n.spaceId)!.label}`,
+                `${label} · ${visibleDefinition.spaces.find((s) => s.id === n.spaceId)!.label}`,
                 'map-node',
               ) as HTMLButtonElement;
               b.type = 'button';

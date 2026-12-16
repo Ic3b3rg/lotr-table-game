@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { CampDepartureCapability } from '../shared/camp-departure';
+import type { BattleDeparture } from '../shared/camp-departure';
 import type { DeploymentSource, DeployedGroup } from '../shared/deployment';
 import {
   compileSourceDeployment,
@@ -14,7 +14,7 @@ import { invariant } from '../map-freeze/validate';
 const f = Math.fround;
 /** #120 / pinned 0x06001125, 1129–112e. Source choices, independent RNG; no Unity parity. */
 export function generateBattleDeployment(
-  cap: CampDepartureCapability,
+  cap: BattleDeparture,
   heroes: number,
   entropy: string,
   wave?: {
@@ -45,7 +45,11 @@ export function generateBattleDeployment(
   const a = compileSourceDeployment(wave?.source ?? cap.deployment).compiled;
   const map = verifyBattleMapArtifact(cap.board, { artifactFingerprint: cap.boardFingerprint });
   const layout = map.compiled.layouts.find((l) => l.id === map.compiled.selectedAlternative)!;
-  const points = wave?.points ?? cap.instructions.filter((i) => i.op === 'spawn');
+  const points =
+    wave?.points ??
+    (cap.version === 'source-camp-departure-v1'
+      ? cap.instructions.filter((i) => i.op === 'spawn')
+      : []);
   const inPlay = wave?.inPlay ?? [],
     reserved = wave?.reserved ?? cap.reserved,
     reservedEliteBanners = wave?.reservedEliteBanners ?? cap.reservedEliteBanners;
