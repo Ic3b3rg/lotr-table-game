@@ -1,3 +1,4 @@
+import { isFifthJourney } from '../scenario/fifth-opening';
 import { verifyDepartureStock } from '../scenario/camp-departure';
 import { bindFixedJourney, loadFixedJourney } from '../scenario/fixed-journey';
 import { answerBattleStartup } from '../scenario/battle-startup';
@@ -281,6 +282,18 @@ export function allowScenarioPlay(state: State, command: Command) {
   if (sc.journeyStartup && !journeyMain(state)) {
     if (command.type === 'SCENARIO_INPUT' && sc.pending) return;
     if (command.type === 'CYCLE_INPUT' && state.physical?.cycle?.pending) return;
+    if (
+      isFifthJourney(state) &&
+      sc.journeyStartup.stage === 'action' &&
+      !sc.pending &&
+      (command.type === 'START_ATTACK' ||
+        (command.type === 'INTERACT_SCENARIO' &&
+          !state.combat?.active &&
+          !state.combat?.operation &&
+          !state.physical?.snapshot.active) ||
+        (command.type === 'COMBAT_INPUT' && state.combat?.active))
+    )
+      return;
     if (command.type === 'COMBAT_INPUT' && state.combat?.operation) return;
     if (!['START_TURN', 'END_TURN', 'START_TRAVEL', 'MOVE_HERO'].includes(command.type))
       throw new ApiError(

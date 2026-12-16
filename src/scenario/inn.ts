@@ -1,3 +1,5 @@
+import { step } from './scenario-step';
+import { FifthDepartureSchema } from '../shared/camp-departure';
 import { validateCampCapability } from './camp-capability';
 import { validateCampItemsCapability } from './camp-items-capability';
 import { validateCampPreparationCapability } from './camp-preparation-capability';
@@ -33,18 +35,6 @@ const increase = (value: number): Step => ({
   value: literal(value),
 });
 const disable = (name: string): Step => ({ op: 'set', target: local(name), value: false });
-
-function step(index: number, actions: Step[], next: number | Record<string, number> = {}) {
-  return {
-    index,
-    transitions: typeof next === 'number' ? { FINISHED: next } : next,
-    actions: actions.map((a, n) => ({
-      ...a,
-      index: n,
-      origin: { load: 'hash-match-positional', type: a.op, parameterHash: digest(a) },
-    })),
-  };
-}
 
 // Each answer is selected by the same secret draw. Asking costs one action even on failure.
 const witnesses = [
@@ -540,6 +530,35 @@ export function innPack(cap: Inn, base: ScenarioPack, archived: Scenario, heroes
       skillsFingerprint: digest(pack.manifest.campSkills),
       itemsFingerprint: digest(pack.manifest.campItems),
     };
+    if (cap.fifth) {
+      const {
+        catalogHash,
+        ownedProductIds,
+        deckCatalog,
+        campaignSkills,
+        fronts,
+        frontsFingerprint,
+        windows,
+        quantities,
+        fifth,
+      } = cap;
+      pack.manifest.campDeparture = FifthDepartureSchema.parse({
+        version: 'source-camp-departure-A5-v1',
+        catalogHash,
+        ownedProductIds,
+        deckCatalog,
+        campaignSkills,
+        fronts,
+        frontsFingerprint,
+        windows,
+        quantities,
+        fifth,
+        evidenceHash: fifth.evidenceHash,
+        preparationHash: digest(pack.manifest.campPreparation),
+        target: { id: 5, model: next.source, principal: fifth.principal, name: next.name },
+        heroIds: archived.journeyStartup!.campaign.ownership.heroes.map((h) => h.heroId),
+      });
+    }
     validateCampCapability(pack);
     validateCampItemsCapability(pack);
     validateCampPreparationCapability(pack);

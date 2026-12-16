@@ -91,7 +91,17 @@ export function encounterProgram(state: State, action: ScenarioAction): Physical
     invariant(isSearch, 'Conseguenza senza owner ricerca.');
     children = [{ kind: 'search-recovery', hero, effect: action.recovery }];
   } else if (action.op === 'message' && action.inspiration)
-    children = [{ kind: 'inspiration', hero, amount: action.inspiration }];
+    children =
+      sc.pack.identity.adventureId === 5 &&
+      searchOwner?.state === 8 &&
+      sc.pack.manifest.prefabs.some(
+        (p) => p.source === searchOwner.prefab && p.encounterId === 100800,
+      )
+        ? [
+            { kind: 'inspiration', hero, amount: 1 },
+            { kind: 'inspiration', hero, amount: 1 },
+          ]
+        : [{ kind: 'inspiration', hero, amount: action.inspiration }];
   else if (action.op === 'message' && action.boon)
     children = [{ kind: 'source-boon', hero, boon: action.boon }];
   else {

@@ -39,8 +39,9 @@ export function createEncounterInspection(
     confirming = false;
   const node = () => session?.scenario?.instances.find((i) => i.id === selected);
   const confirmation = (i: ScenarioInstance) =>
-    session!.scenario!.mainMission?.entries.find((e) => e.instanceId === i.id)?.action ??
-    encounterEntry(session!.scenario!.pack, i, session!.scenario!.globals)?.action;
+    (session!.scenario!.mainMission ?? session!.scenario!.patrol)?.entries.find(
+      (e) => e.instanceId === i.id,
+    )?.action ?? encounterEntry(session!.scenario!.pack, i, session!.scenario!.globals)?.action;
   function controls() {
     const sc = session?.scenario,
       i = node();
@@ -97,7 +98,7 @@ export function createEncounterInspection(
     delete commit.dataset.encounterChoice;
     body.replaceChildren(sourceText(a?.text ?? m.inspection));
     if (
-      (inn || sc.mainMission || sc.pack.manifest.firstCombat?.prefab === i.prefab) &&
+      (inn || sc.mainMission || sc.patrol || sc.pack.manifest.firstCombat?.prefab === i.prefab) &&
       a?.op === 'choice'
     ) {
       const options = encounterOptions(a, i, sc.globals).filter((o) => o.cost === 'interact');

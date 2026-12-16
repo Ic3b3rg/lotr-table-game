@@ -407,6 +407,7 @@ export function validateJourneyMainCapability(pack: ScenarioPack): void {
       rangerSection.op === 'section' &&
       rangerSection.sectionId === 1 &&
       rangerTile.op === 'getTile' &&
+      startup.version === 'source-journey-startup-A3-v1' &&
       same(rangerTile.target, ref(startup.rangerTileBinding)),
     'Consumo o rivelazione della raminga diversi dalla fonte.',
   );

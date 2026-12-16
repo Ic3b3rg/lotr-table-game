@@ -1,3 +1,4 @@
+import { captainLogic, isFifthJourney } from '../scenario/fifth-opening';
 import { additionApplies } from '../shared/combat';
 import { battleLogicGroup, returnBattleBanner } from '../scenario/battle-phase-runtime';
 import type { State } from '../server/state';
@@ -158,7 +159,8 @@ export function attackOffers(state: State, heroId: string): CombatAttackOffer[] 
           .map((items) => {
             const missing = preflightCombatOperation(state, a, g, heroId, 'counterattack');
             const reason =
-              g.logic && !(firstCombatGroup(state, g) || battleLogicGroup(state, g))
+              g.logic &&
+              !(firstCombatGroup(state, g) || battleLogicGroup(state, g) || captainLogic(state, g))
                 ? 'Il seguito di questo gruppo non è disponibile.'
                 : missing.includes('boon-quantities-57')
                   ? 'Una possibile conseguenza richiede benefici la cui riserva non è ancora verificata.'
@@ -447,7 +449,7 @@ export function startHeroAttack(
   requestId: string,
 ) {
   const cs = state.combat;
-  if (state.scenario?.journeyStartup && !journeyMain(state))
+  if (state.scenario?.journeyStartup && !journeyMain(state) && !isFifthJourney(state))
     fail(
       'ADVENTURE3_CONTINUATION_GATED',
       'L’attacco richiede la capacità principale viaggio3. Nessun costo è stato applicato.',
@@ -879,7 +881,11 @@ function beginMovementProvocation(state: State, a: CombatAttempt, groupId: strin
     heroIds: [a.heroId],
   });
   invariant(
-    !missing.length && (!g.logic || firstCombatGroup(state, g) || battleLogicGroup(state, g)),
+    !missing.length &&
+      (!g.logic ||
+        firstCombatGroup(state, g) ||
+        battleLogicGroup(state, g) ||
+        captainLogic(state, g)),
     'Closure della provocazione figlia non preflightata.',
   );
   a.movement!.provoked.push(g.id);
@@ -1074,7 +1080,7 @@ export function combatPending(state: State): CombatView['pending'] {
   if (
     !state.combat?.active ||
     state.physical?.snapshot.active ||
-    (state.scenario?.pack.manifest.firstCombat && state.scenario.pending)
+    (state.scenario?.pending && (state.scenario.pack.manifest.firstCombat || isFifthJourney(state)))
   )
     return null;
   const a = current(state),
@@ -1245,7 +1251,7 @@ export function combatView(state: State): CombatView | undefined {
   const turnHero = grant?.recipientHeroId ?? sourceGrant?.actorHeroId ?? state.round?.activeHeroId;
   const available =
     turnHero &&
-    (!state.scenario?.journeyStartup || !!journeyMain(state)) &&
+    (!state.scenario?.journeyStartup || !!journeyMain(state) || isFifthJourney(state)) &&
     !state.combat.operation &&
     (!a || !!grant) &&
     !state.physical?.snapshot.active &&
@@ -1397,7 +1403,11 @@ export function nextProvocation(state: State, selectedGroup?: string) {
       op.origin.heroId,
       'provocation',
     );
-    if ((g.logic && !(firstCombatGroup(state, g) || battleLogicGroup(state, g))) || missing.length)
+    if (
+      (g.logic &&
+        !(firstCombatGroup(state, g) || battleLogicGroup(state, g) || captainLogic(state, g))) ||
+      missing.length
+    )
       fail(
         'PROVOCATION_CLOSURE',
         missing.includes('boon-quantities-57')

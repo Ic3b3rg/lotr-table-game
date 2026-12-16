@@ -1,3 +1,5 @@
+import type { State } from '../server/state';
+import type { DeployedGroup } from '../shared/deployment';
 import { startScepters } from './fifth-scepters';
 import { assignGroupTokens, generateDeployment, scriptedGroup } from '../combat/deployment';
 import { verifySourceDeployment, type DeploymentArtifact } from '../combat/deployment-compiler';
@@ -105,4 +107,28 @@ export function fifthOpening(
     spaces: deploymentSpaces(projection, (t) => t === space.tileSource),
   });
   return { captain, reinforcement, scepters: startScepters(projection, entropy) };
+}
+
+export function isFifthJourney(state: State) {
+  const sc = state.scenario;
+  return (
+    sc?.journeyStartup?.version === 'source-journey-startup-A5-v1' &&
+    sc.pack.identity.adventureId === 5 &&
+    sc.pack.manifest.combat?.source.format === 'combat-closure-A5-v1'
+  );
+}
+
+export function captainLogic(state: State, group: DeployedGroup) {
+  if (group.battleRecipe !== 'captain' || !isFifthJourney(state)) return;
+  const sc = state.scenario!;
+  const recipe = sc.pack.manifest.combat!.source.scriptedGroups![0]!;
+  if (
+    group.logic !== recipe.logic ||
+    group.source !== recipe.model ||
+    digest(group.bonuses) !== digest(recipe.bonuses)
+  )
+    return;
+  return sc.instances.find(
+    (i) => i.kind === 'logic' && i.definition === recipe.logic && !i.stopped,
+  );
 }

@@ -776,7 +776,7 @@ export function validateScenarioBinding(pack: ScenarioPack, p: Projection) {
           const hash =
             target.kind === 'start' || startVariable
               ? p.sections.find((s) => s.id === 0)!.tiles[0]!.hashId
-              : pack.manifest.journeyStartup &&
+              : pack.manifest.journeyStartup?.version === 'source-journey-startup-A3-v1' &&
                   target.kind === 'variable' &&
                   target.ref.scope === 'global' &&
                   target.ref.name === pack.manifest.journeyStartup.rangerTileBinding
@@ -785,7 +785,9 @@ export function validateScenarioBinding(pack: ScenarioPack, p: Projection) {
                     .find((tile) =>
                       p.assignments.some(
                         (a) =>
-                          a.prefab.source === pack.manifest.journeyStartup!.rangerPrefab &&
+                          pack.manifest.journeyStartup?.version ===
+                            'source-journey-startup-A3-v1' &&
+                          a.prefab.source === pack.manifest.journeyStartup.rangerPrefab &&
                           p.spaces.some(
                             (space) => space.id === a.spaceId && space.tileSource === tile.source,
                           ),

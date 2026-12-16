@@ -36,7 +36,7 @@ export function archiveDomain(state: State): EpisodeArchive {
 }
 export function archivedState(state: State): State {
   invariant(
-    state.episodes && state.episodes.length >= 1 && state.episodes.length <= 3,
+    state.episodes && state.episodes.length >= 1 && state.episodes.length <= 4,
     'Episodio archiviato assente.',
   );
   const work = { ...state };
@@ -56,7 +56,7 @@ export function activateEpisode(
   seed: string,
   decks: CampDeckArtifact,
 ) {
-  if ('generator' in source.s)
+  if ('generator' in source.s || source.s.version === 'source-camp-departure-A5-v1')
     return activateJourneyEpisode(
       state,
       actor,

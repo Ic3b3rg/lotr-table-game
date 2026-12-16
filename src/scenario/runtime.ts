@@ -1,3 +1,4 @@
+import { captainLogic, isFifthJourney } from '../scenario/fifth-opening';
 import { startBrawl } from './inn';
 import { investigation } from './fourth-opening';
 import { journeyBoundaryRequest, startJourneyEquipment } from './journey-startup';
@@ -296,7 +297,12 @@ function messageRequest(
       battleActor?.playerId ??
       null,
     stage: 'ready',
-    tileSource: a.mode === 'tile' ? visible.at(-1)!.source : null,
+    tileSource:
+      a.mode !== 'tile'
+        ? null
+        : sc.pack.identity.adventureId === 5 && i.state === 3
+          ? projection(state).sections[0]!.tiles[0]!.source
+          : visible.at(-1)!.source,
   });
 }
 function logMessage(
@@ -1317,6 +1323,24 @@ export function pumpPhaseEvent(state: State) {
   pump(state);
 }
 export function deliverFirstCombatDefeat(state: State, attackId: string, groupId: string) {
+  if (isFifthJourney(state)) {
+    const sc = state.scenario!,
+      group = sc.enemies!.groups.find((g) => g.id === groupId)!;
+    const logic = captainLogic(state, group);
+    if (!logic) return;
+    const attack = state.combat!.attempts.find((a) => a.id === attackId);
+    invariant(
+      attack?.groupId === groupId &&
+        attack.applied?.defeated &&
+        !attack.returned &&
+        group.figures.every((f) => f.health === 0),
+      'Il capitano non è stato sconfitto da questo attacco.',
+    );
+    sc.events.push({ id: eventId(sc, 'DEFEATED'), event: 'DEFEATED', receivers: [logic.id] });
+    invariant(send(sc, logic, 'DEFEATED'), 'Manca la risposta alla sconfitta del capitano.');
+    pump(state, undefined, attackId);
+    return;
+  }
   const battle = beginBattleCallback(state, attackId, groupId);
   if (battle) {
     const sc = state.scenario!;
@@ -1922,6 +1946,7 @@ export function beginScenario(
   physical?: ReturnType<typeof loadPhysicalSource>,
   continuation?: {
     id: string;
+    opening?: ReturnType<typeof import('./fifth-opening').fifthOpening>;
     state: NonNullable<Scenario['journeyStartup']>;
     physical: NonNullable<Parameters<typeof initializeScenarioPhysical>[3]>;
   },
@@ -2008,8 +2033,16 @@ export function beginScenario(
   );
   if (continuation) {
     sc.play = { lore: continuation.state.campaign.lore, active: null, attempts: [], tests: [] };
+    if (continuation.opening) {
+      const { captain, reinforcement } = continuation.opening;
+      const groups = [captain, ...reinforcement.groups];
+      sc.enemies!.groups = groups.map((g) => ({ ...g, placed: true }));
+      sc.enemies!.cursor = reinforcement.cursor;
+      for (const tile of sc.tiles)
+        tile.explored = tile.source === captain.tileSource || tile.source === start.source;
+    }
     sc.enemies!.entropy = digest({
-      stream: 'journey3-deployment-v1',
+      stream: continuation.opening ? 'journey5-deployment-v1' : 'journey3-deployment-v1',
       entropy: continuation.physical.entropy,
     });
   }
@@ -2561,6 +2594,7 @@ export function interactScenario(
       (!linkedDefinition(sc.pack, i!.definition) &&
         !firstCombatDefinition(sc.pack, i!.definition) &&
         !journeyMain(state) &&
+        !isFifthJourney(state) &&
         !investigation(state)) ||
       !option
     )

@@ -596,7 +596,7 @@ export const ScenarioPackSchema = z.strictObject({
   formatVersion: z.literal(1),
   algorithm: z.literal('source-startup-ir-v1'),
   identity: z.strictObject({
-    adventureId: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+    adventureId: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
     adventureSource: SourceSchema,
     language: z.literal('Italian'),
   }),
@@ -1271,12 +1271,67 @@ export const ScenarioSchema = z.strictObject({
 });
 export type Scenario = z.infer<typeof ScenarioSchema>;
 const publicExplorations = ScenarioSchema.shape.explorations.unwrap();
+const missionMap = {
+  entries: z
+    .array(
+      z.strictObject({
+        instanceId: z.string().max(200),
+        action: z.union([
+          z.strictObject({
+            op: z.literal('confirm'),
+            text: SourceTextSchema,
+            label: SourceTextSchema,
+            cancelLabel: SourceTextSchema,
+          }),
+          z.strictObject({
+            op: z.literal('choice'),
+            text: SourceTextSchema,
+            options: z
+              .array(
+                z.strictObject({
+                  event: z.string().max(100),
+                  label: SourceTextSchema,
+                  cost: z.literal('interact'),
+                }),
+              )
+              .max(10),
+          }),
+        ]),
+      }),
+    )
+    .max(500),
+
+  unexplored: z.array(z.string().max(100)).max(200),
+  groups: z
+    .array(
+      z.strictObject({
+        groupId: z.string().max(350),
+        name: z.string().max(1000),
+        bonuses: z
+          .array(z.strictObject({ name: z.string().max(1000), description: z.string().max(16384) }))
+          .max(10),
+      }),
+    )
+    .max(100),
+  markers: z
+    .array(
+      z.strictObject({
+        id: z.string().max(350),
+        kind: z.enum(['enemy', 'exploration']),
+        label: z.string().max(1000),
+        x: z.number(),
+        y: z.number(),
+      }),
+    )
+    .max(300),
+};
 export const ScenarioViewSchema = ScenarioSchema.extend({
   // Before placement the public map is empty. The saved scenario still needs its full geometry.
   tiles: z.array(ScenarioSchema.shape.tiles.element).max(200),
   spaceBindings: z.array(ScenarioSchema.shape.spaceBindings.element).max(1000),
   campContinuation: z.boolean().optional(),
   journeyStartup: JourneyStartupStateSchema.pick({ version: true, stage: true }).optional(),
+  patrol: z.strictObject(missionMap).optional(),
   mainMission: z
     .strictObject({
       remaining: z.int().min(0).max(3),
@@ -1307,64 +1362,12 @@ export const ScenarioViewSchema = ScenarioSchema.extend({
           total: z.int().nullable(),
         })
         .nullable(),
-      entries: z
-        .array(
-          z.strictObject({
-            instanceId: z.string().max(200),
-            action: z.union([
-              z.strictObject({
-                op: z.literal('confirm'),
-                text: SourceTextSchema,
-                label: SourceTextSchema,
-                cancelLabel: SourceTextSchema,
-              }),
-              z.strictObject({
-                op: z.literal('choice'),
-                text: SourceTextSchema,
-                options: z
-                  .array(
-                    z.strictObject({
-                      event: z.string().max(100),
-                      label: SourceTextSchema,
-                      cost: z.literal('interact'),
-                    }),
-                  )
-                  .max(10),
-              }),
-            ]),
-          }),
-        )
-        .max(500),
       exploration: z.strictObject({
         text: SourceTextSchema,
         label: SourceTextSchema,
         cancelLabel: SourceTextSchema,
       }),
-      unexplored: z.array(z.string().max(100)).max(200),
-      groups: z
-        .array(
-          z.strictObject({
-            groupId: z.string().max(350),
-            name: z.string().max(1000),
-            bonuses: z
-              .array(
-                z.strictObject({ name: z.string().max(1000), description: z.string().max(16384) }),
-              )
-              .max(10),
-          }),
-        )
-        .max(100),
-      markers: z
-        .array(
-          z.strictObject({
-            id: z.string().max(350),
-            kind: z.enum(['enemy', 'exploration']),
-            label: z.string().max(1000),
-            x: z.number(),
-            y: z.number(),
-          }),
-        )
-        .max(300),
+      ...missionMap,
       destination: AdventureFailureCapabilitySchema.shape.next.nullable(),
       bonusText: SourceTextSchema.nullable(),
     })
@@ -1579,7 +1582,11 @@ export function scenarioView(sc: Scenario | null): ScenarioView | null {
   // adventure's full program on the host, including during preparation.
   const { campDeparture, ...manifest } = sc.pack.manifest;
   const publicPack = structuredClone({ ...sc.pack, manifest });
-  if (publicPack.manifest.battleStartup) delete publicPack.manifest.battleStartup.continuation;
+  if (publicPack.manifest.battleStartup) {
+    delete publicPack.manifest.battleStartup.continuation;
+    if (publicPack.manifest.battleStartup.version === 'source-camp-departure-A4-v1')
+      delete publicPack.manifest.battleStartup.fifth;
+  }
   const opening = publicPack.manifest.battleStartup?.instructions[0];
   if (opening?.op === 'investigation') {
     // Both draws remain private even for the shared PC and on reconnect.

@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import { ContentIdSchema, CampaignSkillDefinitionSchema } from './catalog';
 import { HashSchema, SourceSchema, Int32Schema, VectorSchema } from './generated-map';
+import { CombatClosureSourceSchema } from './combat';
 import { DeploymentSourceSchema } from './deployment';
 import { BattleCombatCapabilitySchema } from './battle-combat';
 import { BattleRoundsCapabilitySchema } from './battle-rounds';
@@ -265,9 +266,68 @@ const investigationStory = z.strictObject({
     story: line,
   }),
 });
+const FifthSourceSchema = z.strictObject({
+  generator: z.record(z.string(), z.unknown()),
+  combat: CombatClosureSourceSchema,
+  deployment: DeploymentSourceSchema,
+  principal: SourceSchema,
+  evidenceHash: hash,
+  firstEvent: z.strictObject({
+    gameObject: SourceSchema,
+    source: SourceSchema,
+    definition: SourceSchema,
+    initializationHash: hash,
+    lifecycleHash: hash,
+  }),
+  sites: z
+    .array(
+      z.strictObject({
+        encounterId: z.int().min(100800).max(100806),
+        nodeSource: SourceSchema,
+        fsmSource: SourceSchema,
+        source: SourceSchema,
+        initializationHash: hash,
+        closureHash: hash,
+      }),
+    )
+    .length(7),
+  story: z.strictObject({
+    intro: line,
+    enemies: line,
+    captain: line,
+    reinforcements: line,
+    start: line,
+    heroes: line,
+    objective: line,
+    capture: line,
+    prisoner: z.strictObject({
+      prompt: line,
+      ask: line,
+      test: line,
+      success: line,
+      failure: line,
+      discovery: line,
+      objective: line,
+    }),
+    search: line,
+  }),
+});
+export const FifthDepartureSchema = JourneyDepartureCapabilitySchema.omit({
+  camp: true,
+  generator: true,
+  generatorHash: true,
+  startup: true,
+  startupHash: true,
+}).extend({
+  version: z.literal('source-camp-departure-A5-v1'),
+  target: JourneyDepartureCapabilitySchema.shape.target.extend({ id: z.literal(5) }),
+  fifth: FifthSourceSchema,
+});
+export type FifthDeparture = z.infer<typeof FifthDepartureSchema>;
 export const FourthDepartureSchema = CampDepartureCapabilitySchema.extend({
   version: z.literal('source-camp-departure-A4-v1'),
   carryCamp: z.literal(true).optional(),
+  fifth: FifthSourceSchema.optional(),
   target: CampDepartureCapabilitySchema.shape.target.extend({ id: z.literal(4) }),
   instructions: z.array(FourthInstructionSchema).length(22),
   story: investigationStory,
@@ -285,6 +345,7 @@ export const DepartureCapabilitySchema = z.discriminatedUnion('version', [
   FourthDepartureSchema,
   JourneyDepartureCapabilitySchema,
   JourneyMainDepartureCapabilitySchema,
+  FifthDepartureSchema,
 ]);
 export const CampDepartureInputSchema = z.strictObject({
   kind: z.literal('camp-depart'),
@@ -314,7 +375,7 @@ export const CampDepartureReceiptSchema = z.discriminatedUnion('version', [
   LegacyDepartureReceiptSchema,
   LegacyDepartureReceiptSchema.extend({
     version: z.literal('camp-departure-v2'),
-    episodeNumber: z.union([z.literal(2), z.literal(3), z.literal(4)]),
+    episodeNumber: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
     chainFingerprint: hash,
   }),
 ]);
@@ -400,7 +461,7 @@ export const BattleStartupStateSchema = z.strictObject({
     }),
   }),
 });
-export const JourneyStartupCapabilitySchema = z.strictObject({
+const ThirdStartupSchema = z.strictObject({
   version: z.literal('source-journey-startup-A3-v1'),
   generatorHash: hash,
   heroIds: z.array(id).min(2).max(5),
@@ -420,8 +481,19 @@ export const JourneyStartupCapabilitySchema = z.strictObject({
   reserved: z.array(z.strictObject({ source: SourceSchema, count: z.int().nonnegative() })).max(32),
   reservedEliteBanners: z.literal(0),
 });
+export const JourneyStartupCapabilitySchema = z.discriminatedUnion('version', [
+  ThirdStartupSchema,
+  ThirdStartupSchema.omit({
+    rangerPrefab: true,
+    rangerTileBinding: true,
+    previousOutcomeBinding: true,
+  }).extend({
+    version: z.literal('source-journey-startup-A5-v1'),
+    provocationPolicy: z.literal('source-provocation-A5-v1'),
+  }),
+]);
 export const JourneyStartupStateSchema = z.strictObject({
-  version: z.literal('source-journey-startup-A3-v1'),
+  version: z.enum(['source-journey-startup-A3-v1', 'source-journey-startup-A5-v1']),
   sourceFingerprint: hash,
   stage: z.enum(['initial', 'principal', 'after-setup', 'handoff', 'action']),
   runId: z.uuid().nullable(),

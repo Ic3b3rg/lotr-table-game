@@ -1,3 +1,6 @@
+import { parseGeneratorPack } from '../map-freeze/pack';
+import { bindFifthJourney } from '../scenario/fifth-startup';
+import type { FifthDeparture } from '../shared/camp-departure';
 import { campRoster } from './camp-roster';
 import { generateCampJourney } from './camp-journey-map';
 import type { State } from './state';
@@ -18,34 +21,38 @@ import { cycleUUID } from '../physical-resolution/cycle-request';
 import { newRound } from './rounds';
 import { initialCombat } from '../combat/controller';
 
-/** The third origin uses the existing generator, scenario executor and physical ledger. */
+/** All journeys after a battle use the same archive, draw order and physical ledger. */
 export function activateJourneyEpisode(
   state: State,
   actor: { playerId: string; requestId: string; pendingId: string; sourceFingerprint: string },
   input: CampDepartureInput,
-  cap: JourneyDepartureCapability,
+  cap: JourneyDepartureCapability | FifthDeparture,
   fronts: FrontArtifact,
   entropy: string,
   decks: CampDeckArtifact,
   deckSource: CampDeckArtifact['source'],
 ) {
+  const chapter = cap.target.id,
+    modern = cap.version !== 'source-camp-departure-A3-v1';
   invariant(
-    state.schemaVersion === (cap.version === 'source-camp-departure-A3-v2' ? 37 : 36) &&
-      state.episodes?.length === 1 &&
-      state.physical?.cycle?.version === (cap.version === 'source-camp-departure-A3-v2' ? 5 : 4),
-    'Viaggio3 senza i due prefissi prospettici.',
+    state.schemaVersion === (modern ? 37 : 36) &&
+      state.episodes?.length === chapter - 2 &&
+      state.physical?.cycle?.version === (modern ? 5 : 4),
+    'La cronologia non corrisponde al viaggio.',
   );
-  const checked = validateJourneyDepartureSource(cap),
+  const generator =
+      cap.version === 'source-camp-departure-A5-v1'
+        ? parseGeneratorPack(cap.fifth.generator)
+        : validateJourneyDepartureSource(cap).generator,
     archived = archiveDomain(state),
     campaign = archived.scenario!.conclusion!.campaign!,
     sourceFingerprint = digest(cap),
     archiveFingerprint = digest(archived),
     archives = [...structuredClone(state.episodes), archived],
     chainFingerprint = digest(archives),
-    id = cycleUUID({ kind: 'episode3', chainFingerprint, sourceFingerprint, entropy });
+    id = cycleUUID({ kind: `episode${chapter}`, chainFingerprint, sourceFingerprint, entropy });
   const preparation = campRoster(cap, sourceFingerprint, campaign, decks, deckSource);
-  const originPreparation = structuredClone(preparation),
-    generator = checked.generator;
+  const originPreparation = structuredClone(preparation);
   const { projection, startSpaceId, startSpaceIndex, seed, maximum } = generateCampJourney(
     generator,
     {
@@ -56,7 +63,10 @@ export function activateJourneyEpisode(
     },
     entropy,
   );
-  const parsed = bindJourneyStartup(cap, projection),
+  const parsed =
+      cap.version === 'source-camp-departure-A5-v1'
+        ? bindFifthJourney(state, cap, projection, entropy)
+        : bindJourneyStartup(cap, projection),
     geometry = projectionToJourney(projection, startSpaceId, cap.target.name),
     journey = {
       id,
@@ -102,13 +112,14 @@ export function activateJourneyEpisode(
     },
     {
       id,
+      ...('opening' in parsed ? { opening: parsed.opening } : {}),
       physical: {
-        entropy: digest({ stream: 'episode3-physical-v1', entropy }),
+        entropy: digest({ stream: `episode${chapter}-physical-v1`, entropy }),
         campaignSkills: structuredClone(cap.campaignSkills),
         episode: { version: 'camp-departure-v1', titles },
       },
       state: {
-        version: 'source-journey-startup-A3-v1',
+        version: chapter === 5 ? 'source-journey-startup-A5-v1' : 'source-journey-startup-A3-v1',
         sourceFingerprint,
         stage: 'initial',
         runId: null,
@@ -153,7 +164,7 @@ export function activateJourneyEpisode(
   if (parsed.pack.manifest.combat) state.combat = initialCombat(state);
   const receipt = {
     version: 'camp-departure-v2' as const,
-    episodeNumber: 3 as const,
+    episodeNumber: chapter,
     chainFingerprint,
     archivedEpisodeId: archived.scenario!.id,
     episodeId: id,
@@ -180,8 +191,8 @@ export function activateJourneyEpisode(
   round.id = cycleUUID({ scenario: id, round: 1 });
   state.physical!.version = 3;
   state.physical!.cycle = {
-    version: cap.version === 'source-camp-departure-A3-v2' ? 5 : 4,
-    ...(cap.version === 'source-camp-departure-A3-v2' && fronts.interactionLook
+    version: modern ? 5 : 4,
+    ...(modern && fronts.interactionLook
       ? { interactionLookRules: fronts.interactionLook.version }
       : {}),
     seed: {

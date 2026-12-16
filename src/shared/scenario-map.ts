@@ -1,8 +1,8 @@
 import type { Session } from './protocol';
 export function scenarioMapView(session: Pick<Session, 'scenario' | 'journey' | 'mapGeneration'>) {
   const { journey, scenario: sc, mapGeneration: g } = session;
-  if (journey && sc?.mainMission) {
-    const main = sc.mainMission;
+  const main = sc?.mainMission ?? sc?.patrol;
+  if (journey && sc && main) {
     return {
       definition: journey.definition,
       unexplored: main.unexplored,
@@ -163,7 +163,8 @@ export function scenarioMapView(session: Pick<Session, 'scenario' | 'journey' | 
     .map((g) => {
       const model = cap!.deployment.source.assets.find((a) => a.source === g.source)!.data;
       const bonuses = g.bonuses.map((source) => {
-        const b = cap!.deployment.source.assets.find((a) => a.source === source)!.data;
+        const b = (cap!.deployment.source.assets.find((a) => a.source === source) ??
+          sc.pack.manifest.combat?.source.assets.find((a) => a.source === source))!.data;
         return {
           name: cap!.deployment.source.texts[String(b.KeyName)]!,
           description: cap!.deployment.source.texts[String(b.KeyDescription)]!,

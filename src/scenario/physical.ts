@@ -290,8 +290,10 @@ export function physicalRequestData(
   const cap = state.scenario!.pack.manifest.battleStartup;
   const guest =
     action.op === 'choice' &&
-    cap?.version === 'source-camp-departure-A4-v1' &&
-    cap.story.guests.some((g) => g.handler === instance.definition);
+    ((cap?.version === 'source-camp-departure-A4-v1' &&
+      cap.story.guests.some((g) => g.handler === instance.definition)) ||
+      (state.scenario!.pack.identity.adventureId === 5 &&
+        state.scenario!.pack.manifest.playablePrefabs?.includes(instance.prefab!)));
   const actor = guest
     ? state.scenario!.play?.attempts.find((a) => a.id === state.scenario!.play?.active)
     : main?.actor;

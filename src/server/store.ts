@@ -170,10 +170,11 @@ export class Store {
 
   sessionJson(actorPlayerId: string | null = null) {
     const snapshot = this.validated();
-    // In the third adventure the view includes private Scout choices.
+    // Personal Scout choices must never enter a shared cache entry.
     // Share the public projection only when no seat-specific data is present.
     const sc = snapshot.state.scenario;
-    const audience = sc?.journeyMain || sc?.pack.identity.adventureId === 4 ? actorPlayerId : null;
+    const audience =
+      sc?.journeyMain || (sc && sc.pack.identity.adventureId >= 4) ? actorPlayerId : null;
     const cache = (snapshot.sessions ??= new Map());
     const previous = cache.get(audience);
     if (previous !== undefined) return previous;
@@ -519,7 +520,9 @@ export function publicSession(state: State, actorPlayerId: string | null = null)
         .filter(
           (i) =>
             (!main ||
-              main.scenario.mainMission!.entries.some((entry) => entry.instanceId === i.id)) &&
+              (main.scenario.mainMission ?? main.scenario.patrol)?.entries.some(
+                (entry) => entry.instanceId === i.id,
+              )) &&
             playableScenarioPrefab(state.scenario!.pack, i.prefab!),
         )
         .map((i) => [i.id, digest(i)]),

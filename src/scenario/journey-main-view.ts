@@ -41,8 +41,8 @@ export function journeyMainPhysicalView(
 /** Current instructions and visible geometry only. Frozen programs stay private. */
 export function journeyMainView(state: State, actorPlayerId: string | null) {
   const main = journeyMain(state);
-  if (!main) return undefined;
-  const { sc, cap, data } = main;
+  const sc = state.scenario;
+  if (!sc || (!main && sc.pack.identity.adventureId !== 5)) return undefined;
   // Opening Scouts precede the placement of heroes. Privacy starts at departure.
   const map = state.journey ? scenarioMapView(state) : null;
   invariant(!state.journey || map, 'Mappa principale assente.');
@@ -190,6 +190,21 @@ export function journeyMainView(state: State, actorPlayerId: string | null) {
       processing: 0,
     };
   }
+  const journey =
+    state.journey && map?.definition.spaces.length
+      ? { ...state.journey, definition: map.definition }
+      : null;
+  const display = {
+    entries,
+    unexplored: map?.unexplored ?? [],
+    groups: map?.groups.map((g) => ({ groupId: g.id, name: g.name, bonuses: g.bonuses })) ?? [],
+    markers:
+      map?.markers.flatMap((m) =>
+        m.kind === 'enemy' || m.kind === 'exploration' ? [{ ...m, kind: m.kind }] : [],
+      ) ?? [],
+  };
+  if (!main) return { scenario: { ...scenarioView(clean)!, patrol: display }, journey };
+  const { cap, data } = main;
   const rounds = sc.pack.manifest.rounds!;
   const frame = sc.rounds?.frames.find((f) => f.id === sc.rounds!.active);
   const test = sc.play?.tests.at(-1);
@@ -223,27 +238,15 @@ export function journeyMainView(state: State, actorPlayerId: string | null) {
       lastTest: test
         ? { heroId: test.heroId, stat: test.stat, successes: test.successes, total: test.total }
         : null,
-      entries,
       exploration: {
         text: confirmation.text,
         label: confirmation.label,
         cancelLabel: confirmation.cancelLabel,
       },
-      unexplored: map?.unexplored ?? [],
-      groups: map?.groups.map((g) => ({ groupId: g.id, name: g.name, bonuses: g.bonuses })) ?? [],
-      markers:
-        map?.markers.flatMap((m) =>
-          m.kind === 'enemy' || m.kind === 'exploration' ? [{ ...m, kind: m.kind }] : [],
-        ) ?? [],
+      ...display,
       destination: sc.conclusion ? sc.pack.manifest.failure!.next : null,
       bonusText: sc.conclusion?.bonusLore ? sc.pack.manifest.failure!.partyBonus.text : null,
     },
   };
-  return {
-    scenario: view,
-    journey:
-      state.journey && map?.definition.spaces.length
-        ? { ...state.journey, definition: map.definition }
-        : null,
-  };
+  return { scenario: view, journey };
 }

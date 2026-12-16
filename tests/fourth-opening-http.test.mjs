@@ -18,12 +18,12 @@ import {
   cycleCommand,
 } from './adventure3-startup-helper.mjs';
 import { runtime } from './adventure3-startup-runtime.mjs';
-import { attachFourthOpening } from './fixtures/fourth-opening.mjs';
+import { attachFifthOpening } from './fixtures/fifth-opening.mjs';
 
 test('third camp starts the fourth adventure and preserves three earlier outcomes after restore', async (t) => {
   const r = await firstMainTurn(t, {
     a2Outcome: 'failure',
-    edit: (dep) => attachFourthOpening(dep),
+    edit: (dep) => attachFifthOpening(dep),
   });
   await defeatMainHero(r);
   await mainRound(r);
@@ -154,7 +154,58 @@ test('third camp starts the fourth adventure and preserves three earlier outcome
       const campaign = confirmed.scenario.conclusion.campaign;
       assert.deepEqual(campaign.training.balances, balances);
       assert.ok(campaign.preparation.heroes.every((h) => h.confirmedRevision !== null));
-      assert.equal(confirmed.campDeparture.available, false);
+      assert.equal(confirmed.campDeparture.available, true, confirmed.campDeparture.reason);
+      assert.ok(!JSON.stringify(confirmed).includes('Il quinto viaggio'));
+      await ok(
+        scenarioInput(path.host, path.player, {
+          kind: 'camp-depart',
+          offerFingerprint: confirmed.campDeparture.fingerprint,
+          agreed: true,
+        }),
+      );
+      const scouts = new Set();
+      const fifth = await drainPhase(path, {
+        onBoundary: async (view) => {
+          assert.equal(view.scenario.pack.identity.adventureId, 5);
+          assert.equal(view.mapGeneration, null);
+          assert.ok(!view.scenario.pack.manifest.combat);
+          const decision = view.physical?.active;
+          if (decision?.mode !== 'scout') return;
+          scouts.add(decision.actorPlayerId);
+          assert.deepEqual(decision.options, []);
+          for (const actor of path.actors) {
+            const seat = await (
+              await path.host.request('/api/session', undefined, actor.cookie)
+            ).json();
+            assert.equal(
+              seat.physical.active.options.length,
+              actor.body.player.id === decision.actorPlayerId ? 3 : 0,
+            );
+          }
+        },
+      });
+      assert.equal(scouts.size, 3);
+      assert.equal(fifth.scenario.journeyStartup.stage, 'action');
+      assert.equal(fifth.scenario.threats.length, 0);
+      assert.equal(fifth.scenario.play.lore, view.scenario.play.lore);
+      assert.ok(fifth.scenario.patrol.groups.length);
+      const leader = fifth.preparation.heroes.find(
+        (h) => h.playerId === path.player.body.player.id,
+      );
+      await ok(cycleCommand(path, 'START_TURN', { heroId: leader.heroId }, path.player));
+      const active = await readSession(path.host);
+      assert.equal(active.round.activeHeroId, leader.heroId);
+      const backup = await readBackup(path.host);
+      const game = backup.payload.state;
+      assert.equal(game.episodes.length, 4);
+      assert.equal(game.physical.cycle.seed.departure.receipt.episodeNumber, 5);
+      assert.deepEqual(game.scenario.journeyStartup.campaign.completedAdventureIds, [1, 2, 3, 4]);
+      assert.equal(game.scenario.threats[0].threshold, 25);
+      assert.deepEqual(
+        game.mapGeneration.projection.context.usedEncounterIds,
+        game.episodes[2].mapGeneration.projection.history.usedEncounterIds,
+      );
+      runtime.validateEpisodeReceipts(game, backup.payload.commands);
       assert.equal(confirmed.scenario.conclusion.campEntryCount, 1);
     } else {
       assert.ok(!view.scenario.conclusion);

@@ -259,6 +259,11 @@ export function createScenario(sync: () => Promise<void>, reader: CardReader) {
       element('#scenario-limit').textContent = sc.pack.manifest.journeyStartup?.provocationPolicy
         ? 'Il primo turno, il viaggio e le provocazioni sono disponibili. Il seguito degli incontri, gli attacchi e la prossima Ombra attendono le proprie istruzioni.'
         : 'Il primo turno e il viaggio sono disponibili. Il seguito degli incontri, le provocazioni e la prossima Ombra attendono le proprie istruzioni.';
+    if (sc?.patrol)
+      element('#scenario-limit').textContent =
+        sc.phase === 'setup'
+          ? 'Seguite le indicazioni sul PC. Ogni giocatore sceglie sul proprio telefono quali carte tenere.'
+          : 'Scegliete chi agisce. Potete viaggiare e attaccare. Dopo lo scontro raggiungete il segnalino per interrogare il capitano. La fase Ombra è in preparazione.';
     if (sc?.mainMission)
       element('#scenario-limit').textContent =
         `Aiutate la raminga e seguite l’obiettivo. Minaccia ${sc.mainMission.threat} / ${sc.mainMission.limit} · frutti ancora da raccogliere ${sc.mainMission.remaining}. Attacchi, esplorazione, prove e Ombra seguono carte e conseguenze fino all’esito e al terzo campo. Gli altri incontri indicano gli effetti ancora in sviluppo prima di spendere azioni.`;
