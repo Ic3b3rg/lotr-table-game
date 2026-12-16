@@ -21,6 +21,7 @@ export const CombatAdditionSchema = z.strictObject({
     'always',
     'damage-positive',
     'fear-positive',
+    'zero-fear',
     'zero-damage-and-fear',
     'recipient-in-darkness',
   ]),
@@ -44,6 +45,29 @@ export const CombatAdditionSchema = z.strictObject({
   ]),
 });
 export type CombatAddition = z.infer<typeof CombatAdditionSchema>;
+
+/** Only the direct attack counts, even when a revealed card creates another source. */
+export function additionApplies(
+  predicate: CombatAddition['predicate'],
+  suffered: { damage: number; fear: number },
+  inDarkness: () => boolean,
+): boolean {
+  switch (predicate) {
+    case 'always':
+      return true;
+    case 'damage-positive':
+      return suffered.damage > 0;
+    case 'fear-positive':
+      return suffered.fear > 0;
+    case 'zero-fear':
+      return suffered.fear === 0;
+    case 'zero-damage-and-fear':
+      return suffered.damage === 0 && suffered.fear === 0;
+    case 'recipient-in-darkness':
+      return inDarkness();
+  }
+}
+
 const clauseBase = {
   cardId: ContentIdSchema,
   definitionHash: HashSchema,
@@ -167,7 +191,7 @@ const ShadowSourceSchema = z.discriminatedUnion('version', [
 ]);
 export const CombatClosureSourceSchema = z
   .strictObject({
-    format: z.enum(['combat-closure-v1', 'combat-closure-A3-v1']),
+    format: z.enum(['combat-closure-v1', 'combat-closure-A3-v1', 'combat-closure-A3-main-v1']),
     evidenceHash: HashSchema,
     projectionFingerprint: HashSchema,
     deploymentFingerprint: HashSchema,
@@ -238,13 +262,15 @@ export const CombatClosureSourceSchema = z
     (s) =>
       s.format === 'combat-closure-A3-v1'
         ? !s.shadow && !s.scriptedGroups
-        : s.definitions.length <= 100,
+        : s.format === 'combat-closure-A3-main-v1'
+          ? s.shadow?.version === 'source-shadow-activations-v1' && !s.scriptedGroups
+          : s.definitions.length <= 100,
     'Inventario o consumer diversi dal formato combattimento.',
   );
 export type CombatClosureSource = z.infer<typeof CombatClosureSourceSchema>;
 export const CombatClosureArtifactSchema = z
   .strictObject({
-    version: z.enum(['combat-closure-v1', 'combat-closure-A3-v1']),
+    version: z.enum(['combat-closure-v1', 'combat-closure-A3-v1', 'combat-closure-A3-main-v1']),
     source: CombatClosureSourceSchema,
     compiled: z.unknown(),
     fingerprint: HashSchema,

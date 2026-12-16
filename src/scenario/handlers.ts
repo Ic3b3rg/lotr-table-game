@@ -64,7 +64,24 @@ const sourceHandlers: Record<string, ScenarioAction['op'] | ScenarioAction['op']
   'FFG.Common.Actions.FocusCameraOnWorldPositions': 'focus',
 };
 
-export function validateSourceHandler(action: ScenarioAction) {
+export function validateSourceHandler(action: ScenarioAction, main = false) {
+  if (main && action.op === 'whenTrue' && action.origin.type === 'FFG.Common.Actions.CheckBool')
+    return;
+  // These mandatory reveal aliases were traced for the prospective A3 form.
+  // SetFlag copies FsmBool.Value; StoreKey assigns LocalizationPacket.Key.
+  if (
+    main &&
+    action.op === 'set' &&
+    ['FFG.Common.Actions.SetFlag', 'FFG.Common.Actions.StoreKey'].includes(action.origin.type)
+  ) {
+    invariant(
+      action.origin.type.endsWith('SetFlag')
+        ? typeof action.value === 'boolean'
+        : typeof action.value === 'string',
+      'Tipo del valore incompatibile con l’handler fonte principale.',
+    );
+    return;
+  }
   invariant(
     Object.hasOwn(sourceHandlers, action.origin.type) &&
       [sourceHandlers[action.origin.type]].flat().includes(action.op),

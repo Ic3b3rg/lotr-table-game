@@ -27,16 +27,15 @@ export async function input<S extends z.ZodType>(
     throw new ApiError(415, 'CONTENT_TYPE', 'Invia dati in formato JSON.');
   }
   let bytes = 0;
-  if (Number(req.headers['content-length']) > limit) {
-    req.resume();
-    throw new ApiError(413, 'TOO_LARGE', 'Il file o la richiesta sono troppo grandi.');
-  }
+  // Finish reading without buffering oversized uploads. Closing the response
+  // mid-upload can make a phone see a broken connection instead of the 413.
+  const oversized = Number(req.headers['content-length']) > limit;
   const chunks: Buffer[] = [];
   for await (const chunk of req) {
     bytes += chunk.length;
-    if (bytes <= limit) chunks.push(chunk);
+    if (!oversized && bytes <= limit) chunks.push(chunk);
   }
-  if (bytes > limit)
+  if (oversized || bytes > limit)
     throw new ApiError(413, 'TOO_LARGE', 'Il file o la richiesta sono troppo grandi.');
   let body: unknown;
   try {

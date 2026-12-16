@@ -431,7 +431,7 @@ export function createPhysicalControls(
             root.append(
               text(
                 'p',
-                `Restano da subire ${quantities(active.remaining.damage, active.remaining.fear)}.`,
+                `Mazzo ${active.family === 'damage' ? 'Danno' : 'Paura'} vuoto. Restano da subire ${quantities(active.remaining.damage, active.remaining.fear)}.`,
                 'company-help',
               ),
             );

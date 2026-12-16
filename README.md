@@ -359,3 +359,24 @@ npm test
 Avvio e browser Chromium sono verificati sul Mac di sviluppo. L'host Windows, Safari su iPhone, Chrome su Android, la scansione fisica del QR e cinque telefoni con WAN scollegata devono ancora essere provati con il gruppo: [prova LAN](https://github.com/Ic3b3rg/lotr-table-game/issues/5).
 
 Created in [T3 Code](https://t3.codes).
+
+## Missione principale della terza avventura
+
+Il [tavolo con la battaglia](docs/development/fresh-table.md) arriva al secondo
+accampamento. Per giocare la missione principale di A3 serve una nuova ricetta
+`source-camp-departure-A3-v2` presente già prima di iniziare A2. Lo schema 37
+e il ciclo 5 conservano le due avventure concluse. Aggiornare un salvataggio
+precedente conserva le sue azioni originarie, senza aggiungere una missione.
+
+In A3 il tavolo mostra il prossimo attore e le risorse raccolte da ciascun eroe.
+Le carte tra cui scegliere per Scoperta sono visibili solo a chi deve scegliere.
+Prima dell’Ombra un avviso segnala se i mazzi Danno o Paura potrebbero esaurirsi.
+Potete continuare a giocare. Se dovete pescare da un mazzo vuoto, la risoluzione si
+ferma su quella pesca e il salvataggio conserva le carte già assegnate. Questa
+gestione dell’esaurimento è una scelta del proprietario del tavolo.
+
+La prova della missione con dati sintetici include combattimento, esplorazione,
+interazioni, Ombra e Riorganizzazione fino al terzo accampamento. Alcuni incontri
+secondari restano indisponibili prima della spesa. La partenza per A4 è bloccata.
+La campagna originale completa resta da verificare.
+[Vedi le prove e i limiti](docs/testing/adventure3-main-verification.md).

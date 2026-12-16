@@ -1,5 +1,4 @@
 import { MAX_BACKUP_BYTES } from '../shared/protocol';
-import { scenarioOffer } from './scenario';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
@@ -74,7 +73,9 @@ const server = createServer(async (req, res) => {
     )
       limitRecovery(req.socket.remoteAddress ?? 'unknown');
     if (req.method === 'GET' && url.pathname === '/api/session') {
-      const body = store.sessionJson();
+      res.setHeader('cache-control', 'no-store');
+      res.setHeader('vary', 'Cookie');
+      const body = store.sessionJson(identity(req, store, table)?.id ?? null);
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
       return res.end(body);
     }
@@ -108,12 +109,11 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'application/pdf' });
       return res.end(document);
     }
-    if (req.method === 'GET' && url.pathname === '/api/catalog')
-      return json(res, store.read().content);
+    if (req.method === 'GET' && url.pathname === '/api/catalog') return json(res, store.catalog());
     if (req.method === 'GET' && url.pathname === '/api/map-generation-plan')
-      return json(res, store.generator.offer(store.read()));
+      return json(res, store.generationPlan());
     if (req.method === 'GET' && url.pathname === '/api/scenario-plan')
-      return json(res, scenarioOffer(store.read(), store.scenarioPackPath, store.physicalPackPath));
+      return json(res, store.scenarioPlan());
     if (req.method === 'GET' && url.pathname === '/api/journey-map-plan')
       return json(res, store.journeyPlan);
     if (req.method === 'GET' && url.pathname.startsWith('/api/map-content/')) {
@@ -128,7 +128,7 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname.startsWith('/api/content/')) {
       const asset = catalogAsset(
-        store.read().content,
+        store.catalog(),
         url.pathname.slice('/api/content/'.length),
         process.env.LOTR_CONTENT_PACK ?? join(dataDirectory(), 'catalog.json'),
       );
@@ -166,7 +166,7 @@ const server = createServer(async (req, res) => {
       const body = await input(req, JoinSchema);
       const player = joinPlayer(store, body);
       setIdentity(res, store, player);
-      return json(res, { player, session: publicSession(store.read()) }, 201);
+      return json(res, { player, session: JSON.parse(store.sessionJson(player.id)) }, 201);
     }
     if (req.method === 'POST' && url.pathname === '/api/recover') {
       const body = await input(req, RecoverSchema);
@@ -182,7 +182,7 @@ const server = createServer(async (req, res) => {
       const receipt = performCommand(store, player.id, command);
       if (command.type === 'GENERATE_ADVENTURE_MAP' || command.type === 'RESUME_ADVENTURE_MAP')
         store.generator.activate();
-      return json(res, { receipt, session: publicSession(store.read()) });
+      return json(res, { receipt, session: JSON.parse(store.sessionJson(player.id)) });
     }
     if (req.method === 'GET' && url.pathname === '/api/backups') {
       if (!canManageBackups())

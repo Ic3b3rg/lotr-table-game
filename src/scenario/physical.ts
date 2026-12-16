@@ -28,6 +28,7 @@ import { cycleUUID } from '../physical-resolution/cycle-request';
 import { invariant } from '../map-freeze/validate';
 import { ApiError } from '../server/errors';
 import { validateScenarioTitle } from '../physical-resolution/scenario-title';
+import { journeyMain } from './journey-main';
 import { linkedDefinition } from './linked-capability';
 import { firstCombatDefinition } from './first-combat';
 import { boonEnemyPositions } from '../server/physical-spatial';
@@ -285,6 +286,17 @@ export function physicalRequestData(
   active: PhysicalActive,
 ): Omit<ScenarioRequest, 'id' | 'fingerprint'> {
   const { action, instance } = sourceCursor(state, effect);
+  const main = action.op === 'choice' ? journeyMain(state) : undefined;
+  const committed = main?.actor?.entryChoice;
+  const rangerChoice =
+    main?.cap.owners[0].definition === instance.definition &&
+    main?.actor?.instanceId === instance.id &&
+    main.actor.heroId === active.actorHeroId &&
+    main.actor.playerId === active.actorPlayerId &&
+    committed?.state === effect.state &&
+    committed.action === effect.action &&
+    action.op === 'choice' &&
+    action.options.some((o) => o.event === committed.event && o.cost === 'interact');
   invariant(
     action.op === 'physical' ||
       action.op === 'confirm' ||
@@ -293,7 +305,8 @@ export function physicalRequestData(
       action.op === 'addItem' ||
       (action.op === 'awardTitle' && linkedDefinition(state.scenario!.pack, instance.definition)) ||
       (action.op === 'choice' &&
-        (linkedDefinition(state.scenario!.pack, instance.definition) ||
+        (rangerChoice ||
+          linkedDefinition(state.scenario!.pack, instance.definition) ||
           firstCombatDefinition(state.scenario!.pack, instance.definition))) ||
       (action.op === 'spawnRandom' && (action.trial || action.suffering)) ||
       (action.op === 'message' &&

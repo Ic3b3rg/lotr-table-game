@@ -1,8 +1,10 @@
+import { scenarioOffer } from './scenario';
 import { loadFixedCompany } from './fixed-journey';
 import { campDepartureOffer } from '../scenario/camp-departure';
 import { combatView } from '../combat/controller';
 import { playableScenarioPrefab } from '../shared/clues';
 import { scenarioView } from '../shared/scenario';
+import { journeyMainView, journeyMainPhysicalView } from '../scenario/journey-main-view';
 import { scenarioReceiptProblem } from '../scenario/validate';
 import { explorationProblem, explorationSource } from '../shared/exploration';
 import { digest } from '../map-freeze/hash';
@@ -39,10 +41,10 @@ export function dataDirectory() {
 export class Store {
   private readonly db: DatabaseSync;
   private validatedRead: {
-    data: string;
-    commands: string;
+    version: number;
+    writes: number;
     state: State;
-    sessionJson?: string;
+    sessions?: Map<string | null, string>;
   } | null = null;
   readonly cookieSecret: string;
   readonly journeyPlan: JourneyPlan | null;
@@ -134,6 +136,7 @@ export class Store {
       this.db.prepare('UPDATE session SET data = ? WHERE id = 1').run(JSON.stringify(migrated));
       this.db.exec('COMMIT');
     } catch (error) {
+      this.validatedRead = null;
       if (this.db.isTransaction) this.db.exec('ROLLBACK');
       throw error;
     }
@@ -143,6 +146,10 @@ export class Store {
     return structuredClone(this.validated().state);
   }
 
+  catalog() {
+    return structuredClone(this.validated().state.content);
+  }
+
   // Auth and LAN routing need only the table and seat identities. Never expose
   // a mutable reference to the proof, or compute a map for each image request.
   identities() {
@@ -150,14 +157,51 @@ export class Store {
     return { id, generation, players: players.map(({ id, name }) => ({ id, name })) };
   }
 
-  sessionJson() {
+  // These offers only read the active phase and return standalone metadata.
+  // Keep the campaign archives out of the per-phone polling path.
+  generationPlan() {
+    return this.generator.offer(this.validated().state);
+  }
+
+  scenarioPlan() {
+    return scenarioOffer(this.validated().state, this.scenarioPackPath, this.physicalPackPath);
+  }
+
+  sessionJson(actorPlayerId: string | null = null) {
     const snapshot = this.validated();
-    return (snapshot.sessionJson ??= JSON.stringify(
-      publicSession(structuredClone(snapshot.state)),
-    ));
+    // In the third adventure the view includes private Scout choices.
+    // Share the public projection only when no seat-specific data is present.
+    const audience = snapshot.state.scenario?.journeyMain ? actorPlayerId : null;
+    const cache = (snapshot.sessions ??= new Map());
+    const previous = cache.get(audience);
+    if (previous !== undefined) return previous;
+    const { episodes: _history, ...current } = snapshot.state;
+    const body = JSON.stringify(
+      publicSession(
+        structuredClone(
+          snapshot.state.scenario?.conclusion?.stage === 'camp-preparation'
+            ? snapshot.state
+            : current,
+        ),
+        audience,
+      ),
+    );
+    cache.set(audience, body);
+    return body;
   }
 
   private validated(): NonNullable<Store['validatedRead']> {
+    // A phone refresh must not copy several adventures from SQLite. Compare
+    // external commits and our own writes on this same connection, including
+    // receipt-only changes. Never keep a snapshot from a rolled-back transaction.
+    const stamp = this.db
+      .prepare('SELECT data_version, total_changes() AS writes FROM pragma_data_version')
+      .get();
+    if (typeof stamp?.data_version !== 'number' || typeof stamp.writes !== 'number')
+      throw new Error('Versione del salvataggio non disponibile');
+    const { data_version: version, writes } = stamp;
+    if (this.validatedRead?.version === version && this.validatedRead.writes === writes)
+      return this.validatedRead;
     const row = this.db.prepare('SELECT data FROM session WHERE id = 1').get();
     if (typeof row?.data !== 'string') throw new Error('Salvataggio non disponibile');
     const rows = this.db
@@ -165,12 +209,6 @@ export class Store {
         'SELECT player_id,request_id,fingerprint,result FROM commands ORDER BY player_id,request_id',
       )
       .all();
-    const commandData = JSON.stringify(rows);
-    // Reuse proof only for byte-identical persisted state AND receipts. Every
-    // write (including another SQLite connection) invalidates it; callers own
-    // a clone, so an uncommitted mutation cannot change the validated value.
-    if (this.validatedRead?.data === row.data && this.validatedRead.commands === commandData)
-      return this.validatedRead;
     const state = StateSchema.parse(JSON.parse(row.data));
     if (state.mapGeneration || state.episodes) {
       const commands = rows.map((row) => {
@@ -200,7 +238,7 @@ export class Store {
       const problem = journeyBudgetProblem(state, receipts);
       if (problem) throw new Error(problem);
     }
-    return (this.validatedRead = { data: row.data, commands: commandData, state });
+    return (this.validatedRead = { version, writes, state });
   }
 
   update<T>(change: (state: State) => T): T {
@@ -212,6 +250,7 @@ export class Store {
       this.db.exec('COMMIT');
       return result;
     } catch (error) {
+      this.validatedRead = null;
       if (this.db.isTransaction) this.db.exec('ROLLBACK');
       throw error;
     }
@@ -251,6 +290,7 @@ export class Store {
       this.db.exec('COMMIT');
       return result;
     } catch (error) {
+      this.validatedRead = null;
       if (this.db.isTransaction) this.db.exec('ROLLBACK');
       throw error;
     }
@@ -286,6 +326,7 @@ export class Store {
         );
       this.db.exec('COMMIT');
     } catch (error) {
+      this.validatedRead = null;
       if (this.db.isTransaction) this.db.exec('ROLLBACK');
       throw error;
     }
@@ -365,25 +406,27 @@ export class Store {
           'È stato raggiunto il limite di prove per questa sessione.',
         );
       const result = apply(state);
-      if (state.mapGeneration || state.episodes) {
+      // Cycles validate the persisted state together with its receipts below,
+      // inside this transaction. Replaying before the write duplicated that work.
+      if (!state.physical?.cycle && (state.mapGeneration || state.episodes))
         StateSchema.parse(state);
-        for (const request of state.mapGeneration?.requests ?? [])
-          this.db
-            .prepare('UPDATE commands SET result = ? WHERE player_id = ? AND request_id = ?')
-            .run(
-              JSON.stringify(generationReceipt(state, request.requestId, request.type)),
-              request.playerId,
-              request.requestId,
-            );
-      }
+      for (const request of state.mapGeneration?.requests ?? [])
+        this.db
+          .prepare('UPDATE commands SET result = ? WHERE player_id = ? AND request_id = ?')
+          .run(
+            JSON.stringify(generationReceipt(state, request.requestId, request.type)),
+            request.playerId,
+            request.requestId,
+          );
       this.db.prepare('UPDATE session SET data = ? WHERE id = 1').run(JSON.stringify(state));
       this.db
         .prepare('UPDATE commands SET result = ? WHERE player_id = ? AND request_id = ?')
         .run(JSON.stringify(result), playerId, requestId);
-      if (state.physical?.cycle) this.read();
+      if (state.physical?.cycle) this.validated();
       this.db.exec('COMMIT');
       return result;
     } catch (error) {
+      this.validatedRead = null;
       if (this.db.isTransaction) this.db.exec('ROLLBACK');
       throw error;
     }
@@ -395,7 +438,8 @@ export function advance(state: State) {
   state.updatedAt = new Date().toISOString();
 }
 
-export function publicSession(state: State) {
+export function publicSession(state: State, actorPlayerId: string | null = null) {
+  const main = journeyMainView(state, actorPlayerId);
   const projection =
     state.mapGeneration?.status === 'frozen' ? state.mapGeneration.projection : null;
   const physical = physicalView(
@@ -403,8 +447,9 @@ export function publicSession(state: State) {
     state.scenario?.pack.manifest.scope === 'original-encounter-v1' ||
       !!state.scenario?.pack.manifest.battleStartup?.battleRounds,
     !!state.scenario?.conclusion?.campaign,
-    !!state.scenario?.pack.manifest.battleStartup?.battleRounds,
+    !!state.scenario?.pack.manifest.battleStartup?.battleRounds || !!main,
   );
+  if (main) journeyMainPhysicalView(physical, state, actorPlayerId);
   const nextShadow = sourceShadowAvailability(state);
   if (physical && nextShadow) physical.nextShadow = nextShadow;
   const warning = shadowWarning(state);
@@ -428,18 +473,23 @@ export function publicSession(state: State) {
     ),
     scout: state.scout,
     round: state.round,
-    journey: state.journey,
+    journey: main ? main.journey : state.journey,
     group: state.group,
-    mapGeneration: state.mapGeneration,
-    scenario: scenarioView(state.scenario),
+    mapGeneration: main ? null : state.mapGeneration,
+    scenario: main?.scenario ?? scenarioView(state.scenario),
     ...(state.combat ? { combat: combatView(state) } : {}),
     encounterFingerprints: Object.fromEntries(
       (state.scenario?.instances ?? [])
-        .filter((i) => playableScenarioPrefab(state.scenario!.pack, i.prefab!))
+        .filter(
+          (i) =>
+            (!main ||
+              main.scenario.mainMission!.entries.some((entry) => entry.instanceId === i.id)) &&
+            playableScenarioPrefab(state.scenario!.pack, i.prefab!),
+        )
         .map((i) => [i.id, digest(i)]),
     ),
     explorationFingerprints: Object.fromEntries(
-      state.scenario?.pack.manifest.exploration && projection
+      state.scenario?.pack.manifest.exploration && projection && (!main || main.journey)
         ? projection.spaces.flatMap((s) => {
             const sc = state.scenario!,
               tile = sc.tiles.find((t) => t.source === s.tileSource)!;

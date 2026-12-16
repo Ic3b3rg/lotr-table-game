@@ -1,5 +1,5 @@
 import type { BoonKind } from '../shared/boons';
-import { BoonKindSchema } from '../shared/combat';
+import { additionApplies, BoonKindSchema } from '../shared/combat';
 import type { PhysicalProgram } from '../shared/physical';
 import type { FrontResources } from './front-state';
 import type { PhysicalState } from './model';
@@ -107,17 +107,13 @@ export function boonProgramProblems(
           !program.darknessHeroes.includes(child.hero)))
     )
       continue;
-    if (child.kind === 'combat-addition') {
-      const suffered = child.outcome.suffered,
-        predicate = addition.predicate;
-      if (
-        (predicate === 'damage-positive' && !suffered.damage) ||
-        (predicate === 'fear-positive' && !suffered.fear) ||
-        (predicate === 'zero-damage-and-fear' && suffered.damage + suffered.fear) ||
-        (predicate === 'recipient-in-darkness' && !program.darknessHeroes.includes(child.hero))
+    if (
+      child.kind === 'combat-addition' &&
+      !additionApplies(addition.predicate, child.outcome.suffered, () =>
+        program.darknessHeroes.includes(child.hero),
       )
-        continue;
-    }
+    )
+      continue;
     const heroId = p.heroes[child.hero]!.heroId;
     if (addition.effect.op === 'lose-boon-or-weakness' && !uncertainSurvival)
       possible.get(addition.effect.boon)!.delete(heroId);

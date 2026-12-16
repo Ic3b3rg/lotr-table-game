@@ -1,4 +1,5 @@
 import { hasAdventure3Forms, assertLinearArchiveShape } from './adventure3-migration';
+import { hasJourneyMainForms, hasHistoricalJourneyMainCycle } from './journey-main-migration';
 import { scenarioStateProblem } from '../scenario/validate';
 import { ScenarioSchema } from '../shared/scenario';
 import { PhysicalStateSchema } from '../physical-resolution/model';
@@ -63,6 +64,13 @@ export type EpisodeArchive = z.infer<typeof EpisodeArchiveSchema>;
 export const StateSchema = BaseStateSchema.extend({
   episodes: z.array(EpisodeArchiveSchema).min(1).max(2).optional(),
 }).superRefine((state, ctx) => {
+  if (state.schemaVersion <= 36 && hasJourneyMainForms(state))
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Autorità principale viaggio3 in uno schema storico.',
+    });
+  if (hasHistoricalJourneyMainCycle(state))
+    ctx.addIssue({ code: 'custom', message: 'Autorità principale viaggio3 in un ledger storico.' });
   if (state.schemaVersion === 35 && hasAdventure3Forms(state))
     ctx.addIssue({ code: 'custom', message: 'Forme prospettiche viaggio3 in uno schema storico.' });
   const scenarioError = scenarioStateProblem(state);
@@ -631,9 +639,13 @@ function hasDepartureForms(raw: object) {
 export function parseState(raw: unknown): State {
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
     const version = 'schemaVersion' in raw ? raw.schemaVersion : 1;
+    if (typeof version === 'number' && version <= 36 && hasJourneyMainForms(raw))
+      throw new Error('Autorità principale viaggio3 non valida per uno schema storico.');
+    if (hasHistoricalJourneyMainCycle(raw))
+      throw new Error('Autorità principale viaggio3 non valida per un ledger storico.');
     if (typeof version === 'number' && version <= 35 && hasAdventure3Forms(raw))
       throw new Error('Forme prospettiche viaggio3 non valide per uno schema storico.');
-    if (version === 36) {
+    if (version === 36 || version === 37) {
       assertLinearArchiveShape(raw);
       return StateSchema.parse(raw);
     }

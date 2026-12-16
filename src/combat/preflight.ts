@@ -14,6 +14,43 @@ import { invariant } from '../map-freeze/validate';
 import { firstCombatGroup, firstCombatCallbackProblems } from '../scenario/first-combat';
 import { preflightBoonRequests } from '../physical-resolution/boon-stock';
 import { battleCombat, battleCombatProblems } from '../scenario/battle-combat';
+import { journeyMain } from '../scenario/journey-main';
+
+/** Advisory maximum only. Negation, prevention and card returns are resolved before the actual draw. */
+export function combatStockDemand(a: CombatClosure, groups: DeployedGroup[]) {
+  const demand = { damage: 0, fear: 0 };
+  for (const group of groups) {
+    const { model, bonuses } = effectiveGroup(a, group);
+    const size = group.figures.filter((f) => f.health > 0).length;
+    for (const family of ['damage', 'fear'] as const) {
+      const bonus = bonuses.reduce((n, b) => n + b[family], 0);
+      const candidates = model.instructions.filter((i) => i.minimum <= size && i.maximum >= 1);
+      demand[family] += Math.max(
+        0,
+        ...candidates.flatMap((i) =>
+          i.damage
+            .filter((row) => row.size <= size)
+            .map(
+              (row) =>
+                row[family] +
+                bonus +
+                (i.addition?.effect.op === 'suffer' && i.addition.effect.family === family
+                  ? i.addition.effect.amount
+                  : 0),
+            ),
+        ),
+      );
+    }
+  }
+  return demand;
+}
+
+export function mainCombatStockProblems(state: State, demand: { damage: number; fear: number }) {
+  if (!journeyMain(state)) return [];
+  return (['damage', 'fear'] as const)
+    .filter((family) => demand[family] > state.physical!.snapshot.decks[family].length)
+    .map((family) => `main-finite-${family}-stock`);
+}
 
 /** Only a primary attack can execute its addition. Forced movement can change
  * reach and trigger provocations, so retain the broader closure in that case.

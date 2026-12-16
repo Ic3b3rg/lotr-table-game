@@ -1,5 +1,5 @@
 // Restore transport is bounded separately from ordinary command bodies.
-export const MAX_BACKUP_BYTES = 16 * 1024 * 1024;
+export const MAX_BACKUP_BYTES = 48 * 1024 * 1024;
 import {
   CampDepartureInputSchema,
   CampDepartureOfferSchema,
@@ -55,7 +55,7 @@ export const DemoSchema = z.strictObject({
   resolvedBy: z.uuid().nullable(),
 });
 export const SessionSchema = z.strictObject({
-  schemaVersion: z.union([z.literal(35), z.literal(36)]),
+  schemaVersion: z.union([z.literal(35), z.literal(36), z.literal(37)]),
   id: z.uuid(),
   generation: z.uuid(),
   revision: z.int().nonnegative(),

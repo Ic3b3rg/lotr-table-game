@@ -28,14 +28,43 @@ test('validated Store reads are isolated and revalidate any persisted state or r
   t.after(() => store.close());
   const original = store.read(),
     again = store.read();
+  const generation = store.generationPlan();
+  const offer = store.scenarioPlan();
+  generation.message = 'changed';
+  offer.reason = 'changed';
+  assert.notEqual(store.generationPlan().message, generation.message);
+  assert.notEqual(store.scenarioPlan().reason, offer.reason);
+  assert.deepEqual(store.read(), original);
   const session = store.sessionJson(),
     identities = store.identities();
   assert.equal(JSON.parse(session).revision, original.revision);
   assert.deepEqual(Object.keys(identities.players[0]).sort(), ['id', 'name']);
+  const catalog = store.catalog();
+  assert.deepEqual(catalog, original.content);
+  catalog.label = 'changed';
+  assert.deepEqual(store.catalog(), original.content);
   identities.players[0].name = 'changed';
   assert.equal(store.identities().players[0].name, original.players[0].name);
   again.preparation.heroes[0].inspiration = 99;
   assert.deepEqual(store.read(), original, 'a caller cannot mutate the saved validation result');
+  const updatedAt = '2026-03-19T00:00:00.000Z';
+  store.update((state) => {
+    state.updatedAt = updatedAt;
+  });
+  assert.equal(JSON.parse(store.sessionJson()).updatedAt, updatedAt, 'same connection commit');
+  assert.throws(
+    () =>
+      store.update((state) => {
+        state.updatedAt = original.updatedAt;
+        throw new Error('cancel write');
+      }),
+    /cancel write/,
+  );
+  assert.equal(store.read().updatedAt, updatedAt, 'a rollback cannot change the next read');
+  store.update((state) => {
+    state.updatedAt = original.updatedAt;
+  });
+  assert.deepEqual(store.read(), original);
   const db = new DatabaseSync(join(ready.host.dataDir, 'session.sqlite'));
   t.after(() => db.close());
   const raw = db.prepare('SELECT data FROM session WHERE id=1').get().data;

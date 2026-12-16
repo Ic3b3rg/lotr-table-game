@@ -54,7 +54,7 @@ export function activateEpisode(
   seed: string,
   decks: CampDeckArtifact,
 ) {
-  if (source.s.version === 'source-camp-departure-A3-v1')
+  if (source.s.version !== 'source-camp-departure-v1')
     return activateJourneyEpisode(
       state,
       actor,
@@ -207,7 +207,7 @@ export function activateEpisode(
     })),
   };
   physical.cycle = {
-    version: prospective ? 4 : 3,
+    version: state.schemaVersion === 37 ? 5 : prospective ? 4 : 3,
     seed: {
       departure: boundary,
       revision: state.revision + 1,
@@ -259,8 +259,14 @@ type Proof = { work: State; receipts: Receipt[] };
 const proofs = new Map<string, { records: string; value: Proof }>();
 /** Both epochs are replayed from frozen sources, never from mutually agreeing output hashes. */
 export function replayEpisode(state: State, cycle: CycleState): Proof {
+  return episodeProof(state, cycle, true);
+}
+
+// Validators only read the proof. Only a new command needs a mutable copy.
+function episodeProof(state: State, cycle: CycleState, mutable = false): Proof {
   invariant(
-    (cycle.version === 3 || cycle.version === 4) &&
+    (cycle.version === 5) === (state.schemaVersion === 37) &&
+      (cycle.version === 3 || cycle.version === 4 || cycle.version === 5) &&
       cycle.seed.departure &&
       state.episodes &&
       (cycle.version === 3
@@ -273,7 +279,8 @@ export function replayEpisode(state: State, cycle: CycleState): Proof {
   const b = cycle.seed.departure,
     archive = state.episodes!.at(-1)!,
     context = digest({
-      archives: state.episodes,
+      schemaVersion: state.schemaVersion,
+      archives: b.version === 'camp-departure-v2' ? b.chainFingerprint : digest(state.episodes),
       boundary: b,
       players: state.players.map((p) => p.id),
     }),
@@ -283,9 +290,11 @@ export function replayEpisode(state: State, cycle: CycleState): Proof {
     proof &&
     proof.value.receipts.length <= cycle.records.length &&
     proof.records === digest(cycle.records.slice(0, proof.value.receipts.length))
-  )
+  ) {
+    if (proof.value.receipts.length === cycle.records.length)
+      return mutable ? structuredClone(proof.value) : proof.value;
     result = structuredClone(proof.value);
-  else {
+  } else {
     const work = archivedState(state);
     if (b.version === 'camp-departure-v2') work.generation = b.generation;
     StateSchema.parse(work);
@@ -326,7 +335,7 @@ export function replayEpisode(state: State, cycle: CycleState): Proof {
   }
   for (const record of cycle.records.slice(result.receipts.length)) {
     invariant(
-      cycle.version === 4 ? !!record.generation : record.generation === undefined,
+      cycle.version >= 4 ? !!record.generation : record.generation === undefined,
       'Generation del comando fuori dalla propria versione.',
     );
     if (record.generation && record.generation !== result.work.generation) {
@@ -369,12 +378,16 @@ const keys = [
 export function applyEpisodeDomain(state: State, work: State) {
   for (const key of keys) {
     if (work[key] === undefined) delete state[key];
-    else Object.assign(state, { [key]: structuredClone(work[key]) });
+    else Object.assign(state, { [key]: work[key] });
   }
 }
 export function validateEpisodeState(state: State) {
   const cycle = state.physical?.cycle;
-  if (cycle?.version !== 3 && cycle?.version !== 4) {
+  if (
+    cycle?.version !== 3 &&
+    cycle?.version !== 4 &&
+    !(cycle?.version === 5 && cycle.seed.departure)
+  ) {
     invariant(
       !state.episodes &&
         !state.preparation?.episode &&
@@ -385,7 +398,7 @@ export function validateEpisodeState(state: State) {
     );
     return;
   }
-  const { work } = replayEpisode(state, cycle);
+  const { work } = episodeProof(state, cycle);
   for (const key of keys)
     invariant(
       digest(work[key] ?? null) === digest(state[key] ?? null),
@@ -403,6 +416,9 @@ export function validateEpisodeReceipts(
   const cycle = state.physical!.cycle!,
     b = cycle.seed.departure!,
     archive = archivedState(state);
+  // The active generation changes on restore. Each archived receipt proof
+  // belongs to the generation frozen at its own following boundary.
+  if (cycle.version === 5 && b.version === 'camp-departure-v2') archive.generation = b.generation;
   const old = commands.filter((c) => c.receipt.appliedRevision <= archive.revision);
   const problem = scenarioReceiptProblem(archive, old);
   invariant(!problem, problem ?? 'Ricevute episodio1 mancanti.');
@@ -427,7 +443,7 @@ export function validateEpisodeReceipts(
       digest(stored.receipt) === digest(boundaryReceipt(b)),
     'Ricevuta del confine episodio incoerente.',
   );
-  const { receipts } = replayEpisode(state, cycle),
+  const { receipts } = episodeProof(state, cycle),
     active = commands.filter((c) => c.receipt.appliedRevision > b.expectedRevision + 1);
   invariant(active.length === cycle.records.length, 'Ricevute episodio2 incomplete.');
   cycle.records.forEach((r, n) => {

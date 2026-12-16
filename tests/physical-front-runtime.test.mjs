@@ -697,3 +697,25 @@ test('legacy version2 Guard rewards survive replay and pending continuation unch
     assert.doesNotThrow(() => validatePhysical(restored));
   }
 });
+
+for (const family of ['damage', 'fear']) {
+  test(`real draw boundary for ${family} keeps every dealt card and stops only on the next missing copy`, () => {
+    const f = fresh();
+    const deck = [...f.p.snapshot.decks[family]];
+    assert.equal(deck.length, 28);
+    const child = suffer(0, family === 'damage' ? 29 : 0, family === 'fear' ? 29 : 0);
+    openPhysical(f.p, source, f.program([child]), f.context);
+    const snapshot = f.p.snapshot;
+    assert.deepEqual(snapshot.areas[0][family], deck);
+    assert.deepEqual(snapshot.decks[family], []);
+    assert.equal(snapshot.active.kind, 'gate');
+    assert.equal(snapshot.active.reason, 'required-deck-empty');
+    assert.equal(snapshot.active.family, family);
+    assert.equal(snapshot.active.remaining[family], 1);
+    assert.equal(snapshot.parents[0].status, 'suspended');
+    assert.equal(snapshot.parents[0].returnCount, 0);
+    const saved = JSON.parse(JSON.stringify(f.p));
+    validatePhysical(saved);
+    assert.deepEqual(saved.snapshot, snapshot);
+  });
+}

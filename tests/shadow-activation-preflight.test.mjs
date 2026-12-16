@@ -9,7 +9,7 @@ import { digest } from '../dist/map-freeze-library.mjs';
 const built = buildSync({
   stdin: {
     contents: `
-      export { preflightSourceShadow, advanceSourceActivations } from './src/scenario/round-source';
+      export { preflightSourceShadow, advanceSourceActivations, shadowWarning,sourceShadowAvailability } from './src/scenario/round-source';
       export { initialCombat, combatPending } from './src/combat/controller';
       export { compileCombatClosure } from './src/combat/closure-compiler';
       export { activationTargets } from './src/combat/movement';
@@ -25,6 +25,8 @@ const built = buildSync({
 });
 const {
   preflightSourceShadow,
+  shadowWarning,
+  sourceShadowAvailability,
   advanceSourceActivations,
   initialCombat,
   compileCombatClosure,
@@ -274,4 +276,39 @@ test('Shadow checks size and reach on the same instruction without removing alte
       assert.deepEqual(state, before);
     }
   }
+});
+
+test('main journey warns while the group can still act, then clears the warning when the threat leaves reach', () => {
+  const s = encounter({
+    forcedMove: false,
+    change(source) {
+      source.additions[0].effect = { op: 'discard-inspiration', amount: 1 };
+    },
+  });
+  s.schemaVersion = 37;
+  s.physical.cycle = { version: 5 };
+  s.physical.snapshot.decks = { damage: [], fear: [] };
+  s.scenario.pack.manifest.journeyMain = {};
+  s.scenario.pack.manifest.rounds.darkness.amount = 2;
+  s.scenario.phase = 'action';
+  s.scenario.journeyStartup = { stage: 'action' };
+  s.scenario.journeyMain = {};
+  s.round.heroes = [{ heroId: 'invented-hero', turnEnded: false }];
+  const before = structuredClone(s);
+  assert.match(shadowWarning(s), /Danno o Paura/);
+  assert.deepEqual(s, before);
+  s.round.heroes[0].turnEnded = true;
+  assert.equal(shadowWarning(s), undefined);
+  const closed = structuredClone(s);
+  assert.deepEqual(sourceShadowAvailability(s), { enabled: true, reason: null });
+  assert.deepEqual(s, closed, 'no cards are drawn while checking an empty deck');
+  s.physical.snapshot.decks.damage.push('one');
+  assert.equal(sourceShadowAvailability(s).enabled, true);
+  assert.deepEqual(s.physical.snapshot.decks.damage, ['one']);
+  s.round.heroes[0].turnEnded = false;
+  s.scenario.enemies.groups[0].exhausted = true;
+  assert.equal(shadowWarning(s), undefined, 'the remaining group has no legal primary');
+  s.scenario.enemies.groups[0].exhausted = false;
+  s.physical.snapshot.decks = { damage: Array(12).fill(0), fear: Array(12).fill(0) };
+  assert.equal(shadowWarning(s), undefined, 'adequate supply clears the forecast');
 });

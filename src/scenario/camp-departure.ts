@@ -16,9 +16,10 @@ import { verifyBattleMapArtifact } from '../battle-map';
 import { verifyCombatClosure } from '../combat/compiler';
 import { compileSourceDeployment } from '../combat/deployment-compiler';
 import { FrontArtifactSchema, validateFrontArtifact } from '../physical-resolution/front-program';
+import { requireInteractionCoverage } from '../physical-resolution/interaction-look';
 import { digest } from '../map-freeze/hash';
 import { invariant } from '../map-freeze/validate';
-import { boundPhysicalInput } from '../physical-content/validation';
+import { boundDepartureInput } from '../physical-content/validation';
 import { definitionId } from '../shared/preparation';
 import { physicalTitleSkills } from '../physical-resolution/title-skills';
 import { ApiError } from '../server/errors';
@@ -36,7 +37,7 @@ const irregularBonusRecords = new Set([
 let sourceCache: { key: string; result: ReturnType<typeof compileDepartureSource> } | undefined;
 /** Never opens paths, programs or seeds supplied by a caller. Cache only complete content, not headers. */
 export function validateCampDepartureSource(raw: unknown) {
-  boundPhysicalInput(raw);
+  boundDepartureInput(raw);
   const key = digest(raw);
   if (sourceCache?.key !== key) sourceCache = { key, result: compileDepartureSource(raw) };
   return structuredClone(sourceCache.result);
@@ -46,7 +47,7 @@ function compileDepartureSource(raw: unknown) {
     raw &&
     typeof raw === 'object' &&
     'version' in raw &&
-    raw.version === 'source-camp-departure-A3-v1'
+    (raw.version === 'source-camp-departure-A3-v1' || raw.version === 'source-camp-departure-A3-v2')
   )
     return validateJourneyDepartureSource(raw);
   const s = CampDepartureCapabilitySchema.parse(raw);
@@ -326,6 +327,18 @@ export function verifyDepartureStock(
     'I conteggi dei benefici non corrispondono alla riserva salvata.',
   );
 }
+// The physical supply is frozen at campaign creation. Later scenario
+// packs carry the next departure recipe but do not redeclare the supply.
+export function verifyCampStock(state: State, quantities: DepartureCapability['quantities']) {
+  const origin = state.episodes ? state.episodes[0]?.scenario : state.scenario;
+  invariant(origin, 'Origine della riserva dei benefici mancante.');
+  verifyDepartureStock(origin.pack, state.physical, quantities);
+  const local = state.scenario?.pack.manifest.boons;
+  invariant(
+    !local || local.fingerprint === origin.pack.manifest.boons?.fingerprint,
+    'La riserva corrente non corrisponde a quella di inizio campagna.',
+  );
+}
 function preflight(state: State, raw: unknown) {
   const c = state.scenario?.conclusion;
   invariant(
@@ -336,9 +349,13 @@ function preflight(state: State, raw: unknown) {
     raw &&
       typeof raw === 'object' &&
       'version' in raw &&
-      raw.version === 'source-camp-departure-A3-v1'
-      ? state.episodes?.length === 1 && state.physical?.cycle?.version === 4
-      : !state.episodes && state.physical?.cycle?.version === 2,
+      (raw.version === 'source-camp-departure-A3-v1' ||
+        raw.version === 'source-camp-departure-A3-v2')
+      ? state.episodes?.length === 1 &&
+          state.physical?.cycle?.version === (raw.version === 'source-camp-departure-A3-v2' ? 5 : 4)
+      : !state.episodes &&
+          (state.physical?.cycle?.version === 2 ||
+            (state.schemaVersion === 37 && state.physical?.cycle?.version === 5)),
     'Partenza fuori dalla catena prospettica verificata.',
   );
   if (state.episodes) validateEpisodeState(state);
@@ -359,7 +376,7 @@ function preflight(state: State, raw: unknown) {
     c.nextAdventureId === s.target.id && c.campaign.next?.source === s.target.model,
     'Destinazione diversa dalla campagna.',
   );
-  verifyDepartureStock(sc.pack, state.physical, s.quantities);
+  verifyCampStock(state, s.quantities);
   invariant(
     c.campaign.preparation.heroes.every(
       (h) => h.confirmedRevision !== null && h.summaryHash === digest(h.recipe) && !h.recipe.gate,
@@ -373,7 +390,21 @@ function preflight(state: State, raw: unknown) {
       'Il messaggio EN dopo sconfitta richiede un proprietario per eroe; contesto multihero non attestato.',
     );
   validateFrontArtifact(state.physical!.raw, fronts, state.content!, s.campaignSkills);
-  if (s.version === 'source-camp-departure-A3-v1') {
+  const journeySource = s.version === 'source-camp-departure-v1' ? s.continuation : s;
+  if (journeySource !== undefined) {
+    const journey = validateJourneyDepartureSource(journeySource);
+    if (journey.s.version === 'source-camp-departure-A3-v2') {
+      validateFrontArtifact(
+        state.physical!.raw,
+        journey.fronts,
+        state.content!,
+        journey.s.campaignSkills,
+      );
+      if (journey.fronts.interactionLook)
+        requireInteractionCoverage(journey.fronts, state.content!, journey.s.heroIds);
+    }
+  }
+  if (s.version !== 'source-camp-departure-v1') {
     const checked = validateJourneyDepartureSource(s),
       cap = checked.startup.pack.manifest.journeyStartup!;
     invariant(
@@ -426,11 +457,29 @@ function preflight(state: State, raw: unknown) {
         .concat(s.deckCatalog.cards.filter((c) => c.kind === 'weakness').map((c) => c.id)),
     ),
   ];
-  if (s.version === 'source-camp-departure-A3-v1') {
+  if (s.version !== 'source-camp-departure-v1') {
     const checked = validateJourneyDepartureSource(s),
       combat = checked.startup.pack.manifest.combat
         ? verifyCombatClosure(checked.startup.pack.manifest.combat)
         : undefined;
+    if (checked.startup.pack.manifest.journeyMain) {
+      const skills = checked.startup.pack.manifest.failure!.partyBonus.skills;
+      invariant(
+        deckSource.choices.every((hero) =>
+          hero.recipe.cards.every(
+            ({ cardId }) =>
+              s.deckCatalog.cards.some((c) => c.id === cardId && c.kind === 'title') ||
+              skills.some((skill) => skill.cardId === cardId),
+          ),
+        ) &&
+          skills.every(
+            (skill) =>
+              skill.modelId !== null ||
+              cards.some((c) => c.id === skill.cardId && c.kind === 'weakness'),
+          ),
+        'Abilità della compagnia senza identità per terminare il viaggio.',
+      );
+    }
     if (combat) {
       for (const cardId of selected) {
         const skill =
@@ -515,10 +564,7 @@ function preflight(state: State, raw: unknown) {
   }
   return { ...source, deckSource };
 }
-export function campDepartureOffer(
-  state: State,
-  source: unknown = state.scenario?.pack.manifest.campDeparture,
-): CampDepartureOffer {
+function departurePlan(state: State, source: unknown) {
   const base = {
     available: false,
     reason: 'La partenza richiede le proprie fonti verificate prima dell’avvio.',
@@ -526,10 +572,10 @@ export function campDepartureOffer(
     drawOrder: state.preparation?.heroes.map((h) => h.heroId) ?? [],
     target: null,
   };
-  if (!source) return base;
+  if (!source) return { offer: base, plan: null };
   try {
     const p = preflight(state, source);
-    return {
+    const offer = {
       ...base,
       available: true,
       reason: 'Tutti pronti. Concordate l’ordine indicato e partite insieme.',
@@ -540,9 +586,16 @@ export function campDepartureOffer(
         deckSource: p.deckSource,
       }),
     };
+    return { offer, plan: p };
   } catch (e) {
-    return { ...base, reason: e instanceof Error ? e.message : base.reason };
+    return { offer: { ...base, reason: e instanceof Error ? e.message : base.reason }, plan: null };
   }
+}
+export function campDepartureOffer(
+  state: State,
+  source: unknown = state.scenario?.pack.manifest.campDeparture,
+): CampDepartureOffer {
+  return departurePlan(state, source).offer;
 }
 export function beginCampDeparture(
   state: State,
@@ -561,10 +614,9 @@ export function beginCampDeparture(
   const pending = state.scenario?.pending;
   if (!pending || pending.id !== actor.pendingId || pending.fingerprint !== actor.sourceFingerprint)
     throw new ApiError(409, 'STALE_SCENARIO_REQUEST', 'La richiesta del campo è cambiata.');
-  const offer = campDepartureOffer(state, source);
-  if (!offer.available || input.offerFingerprint !== offer.fingerprint)
+  const { offer, plan: p } = departurePlan(state, source);
+  if (!p || input.offerFingerprint !== offer.fingerprint)
     throw new ApiError(409, 'CAMP_DEPARTURE_GATED', offer.reason);
-  const p = preflight(state, source);
   const seed = entropy();
   invariant(/^[a-f0-9]{64}$/.test(seed), 'Entropia partenza non valida.');
   const material = materializeCampDecks(p.deckSource, { seed });

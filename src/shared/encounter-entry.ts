@@ -37,7 +37,7 @@ export function encounterEntry(
   return null;
 }
 export function encounterOptions(
-  action: Extract<ScenarioAction, { op: 'choice' }>,
+  action: Pick<Extract<ScenarioAction, { op: 'choice' }>, 'options'>,
   instance: ScenarioInstance,
   globals: ScenarioInstance['variables'],
 ) {

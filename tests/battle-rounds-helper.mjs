@@ -79,10 +79,20 @@ export function physicalInput(q) {
               ) ?? q.options.find((o) => !o.unavailable).id,
           };
 }
-export async function drainPhase(r, { pause = () => false } = {}) {
+export async function drainPhase(r, { pause = () => false, onBoundary = async () => {} } = {}) {
   for (let n = 0; n < 500; n++) {
-    const s = await readSession(r.host);
+    let s = await readSession(r.host);
     if (pause(s) || s.scenario?.conclusion?.stage === 'camp') return s;
+    await onBoundary(s);
+    if (s.scenario?.mainMission && r.mainBoundary) {
+      await r.mainBoundary(s);
+      s = await readSession(r.host);
+    }
+    // Main Scout instructions are personal. Use the actual deciding owner's view.
+    if (s.scenario?.mainMission && s.physical?.active?.mode === 'scout') {
+      const actor = r.actors.find((a) => a.body.player.id === s.physical.active.actorPlayerId);
+      s = await (await r.host.request('/api/session', undefined, actor.cookie)).json();
+    }
     const source = s.scenario?.pending;
     if (source) {
       const input = source.kind === 'physical' ? physicalInput(s.physical.active) : { kind: 'ack' };
@@ -108,7 +118,8 @@ export async function drainPhase(r, { pause = () => false } = {}) {
   throw Error('Certified source phase did not return');
 }
 export async function completeRally(r) {
-  for (const actor of r.actors) {
+  for (let owner = 0; owner < r.actors.length; owner++) {
+    const actor = r.actors[owner];
     const s = await readSession(r.host),
       hero = s.preparation.heroes.find((h) => h.playerId === actor.body.player.id);
     if (s.round.heroes.find((h) => h.heroId === hero.heroId).rallyDone) continue;

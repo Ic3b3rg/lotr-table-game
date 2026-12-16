@@ -55,39 +55,57 @@ export const CyclePendingSchema = z.strictObject({
   ]),
   heroId: ContentIdSchema,
 });
-export const CycleStateSchema = z.strictObject({
-  interactionLookRules: InteractionRulesSchema.optional(),
-  version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
-  seed: z.strictObject({
-    departure: EpisodeBoundarySchema.optional(),
-    revision: z.int().nonnegative(),
-    round: RoundSchema,
-    journey: JourneySchema,
-    preparation: PreparationSchema.optional(),
-    combat: CombatStateSchema.optional(),
-    scenario: ScenarioSchema.optional(),
-    skillTest: SkillTestSchema.nullable().optional(),
-  }),
-  records: z
-    .array(
-      z.strictObject({
-        playerId: z.uuid(),
-        requestId: z.string().min(24).max(80),
-        intent: z.discriminatedUnion('type', [
-          ...CycleIntentSchema.options,
-          ...CombatIntentSchema.options,
-          ...EncounterIntentSchema.options,
-        ]),
-        lastStandRules: z.literal('source-last-stand-v1').optional(),
-        explorationEntropy: hash.optional(),
-        shadowEntropy: hash.optional(),
-        generation: z.uuid().optional(),
-      }),
+export const CycleStateSchema = z
+  .strictObject({
+    interactionLookRules: InteractionRulesSchema.optional(),
+    version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
+    seed: z.strictObject({
+      departure: EpisodeBoundarySchema.optional(),
+      generation: z.uuid().optional(),
+      revision: z.int().nonnegative(),
+      round: RoundSchema,
+      journey: JourneySchema,
+      preparation: PreparationSchema.optional(),
+      combat: CombatStateSchema.optional(),
+      scenario: ScenarioSchema.optional(),
+      skillTest: SkillTestSchema.nullable().optional(),
+    }),
+    records: z
+      .array(
+        z.strictObject({
+          playerId: z.uuid(),
+          requestId: z.string().min(24).max(80),
+          intent: z.discriminatedUnion('type', [
+            ...CycleIntentSchema.options,
+            ...CombatIntentSchema.options,
+            ...EncounterIntentSchema.options,
+          ]),
+          lastStandRules: z.literal('source-last-stand-v1').optional(),
+          explorationEntropy: hash.optional(),
+          shadowEntropy: hash.optional(),
+          generation: z.uuid().optional(),
+        }),
+      )
+      .min(0)
+      .max(4000),
+    pending: CyclePendingSchema.nullable(),
+    terminal: AdventureLossSchema.optional(),
+  })
+  .superRefine((cycle, ctx) => {
+    if (
+      cycle.version === 5 && !cycle.seed.departure
+        ? !cycle.seed.generation
+        : cycle.seed.generation !== undefined
     )
-    .min(0)
-    .max(4000),
-  pending: CyclePendingSchema.nullable(),
-  terminal: AdventureLossSchema.optional(),
-});
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Generation iniziale fuori dalla propria versione del ciclo.',
+      });
+  });
 export type CycleState = z.infer<typeof CycleStateSchema>;
 export type CycleIntent = z.infer<typeof CycleIntentSchema>;
+
+/** Cycle5 also owns the prospective A1 prefix before its first departure boundary. */
+export function initialSourceCycle(cycle: CycleState): boolean {
+  return cycle.version === 2 || (cycle.version === 5 && !cycle.seed.departure);
+}

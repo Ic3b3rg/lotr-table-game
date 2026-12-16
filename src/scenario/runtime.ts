@@ -1,4 +1,10 @@
 import { journeyBoundaryRequest, startJourneyEquipment } from './journey-startup';
+import {
+  journeyMain,
+  completeMainMessage,
+  mainChallengeSuccesses,
+  mainInteractionWait,
+} from './journey-main';
 import { HANDOFF_TEXT } from '../shared/scenario';
 import {
   applyConclusionAction,
@@ -137,11 +143,13 @@ function integerValue(
   return n;
 }
 function challengeResult(
-  sc: Scenario,
+  state: State,
   i: ScenarioInstance,
   a: Extract<ScenarioAction, { op: 'challenge' }>,
   successes: number,
 ) {
+  const sc = state.scenario!;
+  successes = mainChallengeSuccesses(state, i, a, successes);
   const prior = 'scope' in a.sum ? variable(sc, i, a.sum)[a.sum.name] : a.sum.value;
   invariant(typeof prior === 'number', 'Somma non numerica.');
   const total = Math.min(99, Math.max(0, prior + successes));
@@ -498,7 +506,7 @@ function execute(
             : probeChoice(probe, 100),
         event =
           a.op === 'challenge'
-            ? challengeResult(sc, i, a, successes).event
+            ? challengeResult(state, i, a, successes).event
             : successes >= a.target
               ? a.passEvent
               : a.failEvent;
@@ -551,11 +559,14 @@ function execute(
       break;
     }
     case 'whenTrue': {
-      invariant(battlePhase(state), 'Prontezza fuori dalle fasi certificate.');
+      invariant(
+        a.origin.type === 'FFG.Common.Actions.CheckBool' ? journeyMain(state) : battlePhase(state),
+        'Condizione fuori dal proprio episodio.',
+      );
       const v = variable(sc, i, a.ref)[a.ref.name];
-      invariant(typeof v === 'boolean', 'BoolAllTrue senza bool.');
+      invariant(typeof v === 'boolean', 'Condizione senza valore booleano.');
       if (v) {
-        invariant(send(sc, i, a.event), 'Prontezza senza ramo fonte.');
+        invariant(send(sc, i, a.event), 'Condizione senza ramo fonte.');
         return;
       }
       break;
@@ -944,8 +955,9 @@ function execute(
     case 'broadcast':
       broadcast(sc, a.event);
       if (
-        sc.pack.manifest.firstCombat &&
-        Object.values(sc.pack.manifest.firstCombat.events).includes(a.event)
+        (sc.pack.manifest.firstCombat &&
+          Object.values(sc.pack.manifest.firstCombat.events).includes(a.event)) ||
+        journeyMain(state)
       ) {
         // SendEvent enters each receiver before the sender emits its next event.
         // Existing packs retain their published scheduling contract.
@@ -1185,9 +1197,14 @@ function runInstance(
         // A defeated figure cannot begin the next test or make a new hero choice.
         const d = definition(sc, i),
           waits = d.states.filter((s) => s.transitions['NODE CLICKED'] !== undefined),
-          wait = d.handlers['NODE CLICKED'] !== undefined ? d.initial : waits[0]?.index;
+          mainWait = mainInteractionWait(state, i),
+          wait =
+            mainWait ?? (d.handlers['NODE CLICKED'] !== undefined ? d.initial : waits[0]?.index);
         invariant(
-          wait !== undefined && (d.handlers['NODE CLICKED'] !== undefined || waits.length === 1),
+          wait !== undefined &&
+            (mainWait !== undefined ||
+              d.handlers['NODE CLICKED'] !== undefined ||
+              waits.length === 1),
           'Incontro interrotto senza attesa fonte univoca.',
         );
         attempt.interrupted = 'hero-defeated';
@@ -1550,7 +1567,7 @@ function advanceTask(state: State) {
         let total: number | null = null;
         let challengeEvent: string | undefined;
         if (a.op === 'challenge') {
-          const result = challengeResult(sc, owner, a, successes);
+          const result = challengeResult(state, owner, a, successes);
           total = result.total;
           challengeEvent = result.event;
         }
@@ -1912,6 +1929,14 @@ export function beginScenario(
   const sc: Scenario = {
     id: continuation?.id ?? randomUUID(),
     ...(continuation ? { journeyStartup: structuredClone(continuation.state) } : {}),
+    ...(parsed.pack.manifest.journeyMain
+      ? {
+          journeyMain: {
+            version: 'source-journey-main-A3-v1' as const,
+            tokens: state.preparation!.heroes.map((h) => ({ heroId: h.heroId, count: 0 })),
+          },
+        }
+      : {}),
     pack: structuredClone(parsed.pack),
     packFingerprint: parsed.fingerprint,
     projectionFingerprint: p.fingerprint,
@@ -2399,6 +2424,8 @@ export function resumeScenario(
       if (q.kind === 'exploration-markers') task.markers = 'done';
     } else {
       logMessage(sc, i, q.action);
+      const action = current(sc, i).actions.find((a) => a.index === q.action);
+      if (action) completeMainMessage(state, i, action);
       complete(i, q.action);
     }
   }
@@ -2413,7 +2440,11 @@ export function exploreScenario(
   grantId?: ExplorationGrant,
   probe?: SourceProbe,
 ) {
-  if (state.scenario!.pack.manifest.clues && !probe && typeof grantId !== 'object')
+  if (
+    (state.scenario!.pack.manifest.clues || journeyMain(state)) &&
+    !probe &&
+    typeof grantId !== 'object'
+  )
     preflightContinuation(state, (work, probe) =>
       exploreScenario(work, playerId, c, entropy, grantId, probe),
     );
@@ -2504,6 +2535,8 @@ export function interactScenario(
     requireThreatTokenResources(state, i!.definition, c.heroId);
   }
   const entry = encounterEntry(sc.pack, i!, sc.globals);
+  if (!entry && journeyMain(state))
+    fail('SCENARIO_CHOICE_CHANGED', 'Questo segnalino non offre azioni in questa visita.');
   let entryChoice:
     | NonNullable<NonNullable<Scenario['play']>['attempts'][number]['entryChoice']>
     | undefined;
@@ -2513,7 +2546,8 @@ export function interactScenario(
     );
     if (
       (!linkedDefinition(sc.pack, i!.definition) &&
-        !firstCombatDefinition(sc.pack, i!.definition)) ||
+        !firstCombatDefinition(sc.pack, i!.definition) &&
+        !journeyMain(state)) ||
       !option
     )
       fail('SCENARIO_CHOICE_CHANGED', 'Scegli un’interazione disponibile nella visita corrente.');

@@ -24,7 +24,7 @@ export function backupView(sync: () => Promise<void>) {
     void action(async () => {
       error.hidden = true;
       try {
-        const backup = await request('/api/backups');
+        const backup = await request('/api/backups', undefined, 60_000);
         BackupPreviewSchema.parse(backup);
         const url = URL.createObjectURL(
           new Blob([JSON.stringify(backup)], { type: 'application/json' }),
@@ -54,7 +54,9 @@ export function backupView(sync: () => Promise<void>) {
       if (file.size > MAX_BACKUP_BYTES)
         throw new RequestError(
           'TOO_LARGE',
-          'La copia supera il limite di 16 MiB di questa versione.',
+          'La copia supera il limite di ' +
+            MAX_BACKUP_BYTES / (1024 * 1024) +
+            ' MiB di questa versione.',
         );
       const data: unknown = JSON.parse(await file.text());
       const parsed = BackupPreviewSchema.safeParse(data);

@@ -34,7 +34,12 @@ export function hasBattleInstructions(pack: ScenarioPack) {
     d.states.some((s) =>
       s.actions.some(
         (a) =>
-          phaseOps.has(a.op) ||
+          (phaseOps.has(a.op) &&
+            !(
+              pack.manifest.journeyMain &&
+              a.op === 'whenTrue' &&
+              a.origin.type === 'FFG.Common.Actions.CheckBool'
+            )) ||
           (a.op === 'message' && (a.battleArrow || a.battleSuffering || a.battlePlacement)),
       ),
     ),
