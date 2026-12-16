@@ -23,8 +23,8 @@ const mappedItem = z.strictObject({
   source: SourceSchema,
 });
 export const GenerationContextSchema = HistorySchema.extend({
-  policy: z.enum(['new-base-A1-v1', 'camp-A3-v1']),
-  adventureId: z.union([z.literal(1), z.literal(3)]),
+  policy: z.enum(['new-base-A1-v1', 'camp-A3-v1', 'camp-A5-v1']),
+  adventureId: z.union([z.literal(1), z.literal(3), z.literal(5)]),
   adventureSource: SourceSchema,
   builderSource: SourceSchema,
   catalogId: ContentIdSchema,
@@ -158,8 +158,8 @@ const selectedModel = z.strictObject({
 });
 export const ProjectionDataSchema = z.strictObject({
   formatVersion: z.literal(1),
-  algorithm: z.enum(['frozen-A1-v1', 'frozen-A3-v1']),
-  validationVersion: z.enum(['A1-semantic-v1', 'A3-semantic-v1']),
+  algorithm: z.enum(['frozen-A1-v1', 'frozen-A3-v1', 'frozen-A5-v1']),
+  validationVersion: z.enum(['A1-semantic-v1', 'A3-semantic-v1', 'A5-semantic-v1']),
   sourceParity: z.literal('not-certified'),
   provenance,
   packFingerprint: HashSchema,

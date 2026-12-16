@@ -41,12 +41,12 @@ function validateRngSequence(
 }
 export function validateContext(c: GenerationContext) {
   invariant(
-    c.policy === 'camp-A3-v1' ||
+    c.adventureId !== 1 ||
       (!c.usedEncounterIds.length && !c.usedGroupIds.length && !c.unlockedChainIds.length),
     'La storia iniziale di una nuova A1 deve essere vuota.',
   );
   invariant(
-    (c.policy === 'camp-A3-v1') === (c.adventureId === 3),
+    c.policy === (c.adventureId === 1 ? 'new-base-A1-v1' : `camp-A${c.adventureId}-v1`),
     'Identità del contesto non corrispondente.',
   );
   invariant(
@@ -109,7 +109,7 @@ function validateGeometry(p: Projection) {
   visit(p.selectedModels);
   visit(p.chosenGroup);
   visit(p.geometrySettings);
-  const ids = Array.from({ length: p.context.adventureId === 3 ? 7 : 4 }, (_, i) => i);
+  const ids = Array.from({ length: p.context.adventureId !== 1 ? 7 : 4 }, (_, i) => i);
   invariant(
     same(
       p.sections.map((s) => s.id),
@@ -569,15 +569,15 @@ export function validateProjection(raw: unknown): Projection {
     digest(data) === fingerprint && digest(p.context) === p.contextFingerprint,
     'Fingerprint incoerente.',
   );
-  const a3 = p.context.adventureId === 3;
+  const id = p.context.adventureId;
   invariant(
-    (p.algorithm === 'frozen-A3-v1') === a3 && (p.validationVersion === 'A3-semantic-v1') === a3,
+    p.algorithm === `frozen-A${id}-v1` && p.validationVersion === `A${id}-semantic-v1`,
     'Formato della proiezione non corrispondente.',
   );
   invariant(
     same(
       p.continuation.pending,
-      a3
+      id !== 1
         ? [
             'selected-prefab-closure',
             'scout-3-each-hero',
