@@ -463,7 +463,7 @@ export const ReceiptSchema = z.union([
 ]);
 export const BackupPreviewSchema = z.object({
   format: z.literal('lotr-offline-session'),
-  formatVersion: z.literal(1),
+  formatVersion: z.union([z.literal(1), z.literal(2)]),
   exportedAt: z.iso.datetime(),
   payload: z.object({
     state: z.object({ players: z.array(PlayerSchema.strip()).max(5), updatedAt: z.iso.datetime() }),
