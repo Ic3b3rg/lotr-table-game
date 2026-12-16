@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { ContentIdSchema } from './catalog';
 import { HashSchema, SourceSchema, VectorSchema } from './generated-map';
 import { CombatClosureArtifactSchema } from './combat';

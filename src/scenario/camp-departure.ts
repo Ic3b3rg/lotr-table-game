@@ -6,7 +6,6 @@ import type { CampDeckSource } from '../camp-decks/model';
 import {
   CampDepartureCapabilitySchema,
   CampDepartureInputSchema,
-  type CampDepartureCapability,
   type CampDepartureOffer,
   type CampDepartureInput,
   type DepartureCapability,

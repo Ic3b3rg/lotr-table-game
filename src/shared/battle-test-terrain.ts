@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { HashSchema } from './generated-map';
 
 /** Explicit prospective rules; never inferred from a historical terrain label. */

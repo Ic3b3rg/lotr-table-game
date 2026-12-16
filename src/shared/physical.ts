@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { TerrainTestViewSchema } from './battle-test-terrain';
 import { NegatedSufferingSchema } from './negated-suffering';
 import {

@@ -1,6 +1,5 @@
 import { battleLogicGroup, returnBattleBanner } from '../scenario/battle-phase-runtime';
 import type { State } from '../server/state';
-import type { Receipt } from '../shared/protocol';
 import type {
   CombatIntent,
   CombatAttempt,
@@ -35,8 +34,7 @@ import { physicalLimits } from '../physical-resolution/effects';
 import { applyGrantedMove } from '../server/journey-map';
 import { exploreScenario, deliverFirstCombatDefeat, pumpPhaseEvent } from '../scenario/runtime';
 import { firstCombatGroup, sourceAttackGrant } from '../scenario/first-combat';
-import { explorationSource, explorationProblem } from '../shared/exploration';
-import { STAT_LABELS } from '../shared/skill-tests';
+import { explorationSource } from '../shared/exploration';
 import { combatDarknessHeroes } from '../scenario/darkness';
 import { boonEnemyPositions } from '../server/physical-spatial';
 import { battleCombat } from '../scenario/battle-combat';

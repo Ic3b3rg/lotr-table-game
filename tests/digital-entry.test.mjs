@@ -19,6 +19,10 @@ test('the standard PC and phone entry points open the digital game and its guide
     const html = await response.text();
     assert.match(html, /id="open-guide"/);
     assert.match(html, /id="company-preparation"/);
+    assert.equal(html.match(/<h1\b/g)?.length, 1);
+    assert.match(html, /id="qr"/);
+    assert.match(html, /id="player-name"/);
+    assert.doesNotMatch(html, /id="demo-|id="group-agreed"|Prova il collegamento/);
     assert.doesNotMatch(html, /aprite l.app ufficiale|preparate la scatola|registra l.esito/i);
   }
   const js = await (await host.request('/app.js')).text();

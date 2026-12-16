@@ -56,7 +56,6 @@ export function createMapGeneration(sync: () => Promise<void>) {
       if (active || (frozen && i === 2)) node.setAttribute('aria-current', 'step');
       else node.removeAttribute('aria-current');
     });
-    element('#generation-startup').hidden = !frozen;
     refreshActions();
   }
   agreed.oninput = () => {

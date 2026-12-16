@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { AssetNameSchema, ContentIdSchema } from './catalog';
 import type { Preparation } from './preparation';
 import type { Round } from './rounds';

@@ -191,7 +191,7 @@ function physicalContinuation(
   return continuation;
 }
 
-export function applyHits(a: CombatArtifact, state: KernelState, hits: number, pierce: boolean) {
+function applyHits(state: KernelState, hits: number, pierce: boolean) {
   const { removed, unusedHits } = resolveFigureHits(state.group!.figures, hits, pierce);
   state.availability.inPlay -= removed.length;
   state.availability.available += removed.length;
@@ -239,7 +239,7 @@ export function applyPlan(
   );
   const h = state.heroes.find((h) => h.heroId === plan.heroId)!;
   Object.assign(h, plan.afterTest);
-  const result = applyHits(a, state, plan.hits, plan.modifiers.includes('pierce'));
+  const result = applyHits(state, plan.hits, plan.modifiers.includes('pierce'));
   state.pendingPlan = null;
   const stun = plan.modifiers.includes('stun');
   if (stun) group.exhausted = true;
@@ -305,7 +305,7 @@ export function applyExternal(
   unique(result.modifiers, 'Modificatore');
   check(!state.usedResultIds.includes(result.id), 'Effetto già applicato.');
   state.usedResultIds.push(result.id);
-  const applied = applyHits(a, state, result.hits, result.modifiers.includes('pierce'));
+  const applied = applyHits(state, result.hits, result.modifiers.includes('pierce'));
   if (result.modifiers.includes('stun')) state.group!.exhausted = true;
   const continuation: Continuation =
     state.group!.status === 'defeated'

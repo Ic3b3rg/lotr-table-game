@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { HashSchema, SourceSchema } from './generated-map';
 import { CombatClosureArtifactSchema } from './combat';
 import { BattleTestTerrainPolicySchema } from './battle-test-terrain';

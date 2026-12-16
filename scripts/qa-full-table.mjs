@@ -157,15 +157,34 @@ const seats = [];
 async function enter() {
   let code;
   const pc = await browser.page(host.url + '/', 1440);
+  const step = (page) => page.read('document.body.dataset.step');
+  assert.equal(await step(pc), '1');
   for (const [i, width] of [320, 390, 430].entries()) {
     const page = await browser.page(host.url + '/join', width);
     seats.push(page);
+    assert.equal(await step(page), '1');
+    assert.equal(await page.visible('#start-action'), false);
+    assert.equal(await page.visible('#player-name'), true);
+    assert.equal(
+      await page.read(
+        'document.documentElement.scrollWidth > document.documentElement.clientWidth',
+      ),
+      false,
+    );
+    await page.click('#open-guide');
+    await until(() => page.visible('#close-guide'), 'guide opens');
+    await page.click('#close-guide');
     await page.type('#player-name', 'Giocatore ' + (i + 1));
     await click(page, '#join-form button');
     await until(() => page.visible('#my-code'), 'personal code');
     if (i === 1) code = await page.read("document.querySelector('#my-code').value");
-    if (i === 0) await click(page, '#group-agreed', '#set-group');
+    if (i === 0) {
+      await until(() => page.visible('#set-group'), 'one player confirms the group');
+      assert.equal(await step(page), '2');
+      await click(page, '#set-group');
+    }
   }
+  await until(async () => (await step(pc)) === '3', 'hero selection on PC');
   for (const [i, page] of seats.entries()) {
     await click(
       page,

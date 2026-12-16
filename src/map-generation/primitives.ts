@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 export { comparisonSort } from './comparison-sort';
 
 const MIN = -2147483648;

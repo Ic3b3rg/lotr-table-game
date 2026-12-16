@@ -4,7 +4,6 @@ import { element, text } from './dom';
 import { request } from './api';
 import { setOnline } from './actions';
 import { personalView } from './personal';
-import { demoView } from './demo';
 import { backupView } from './backups';
 import { createCompany } from './company';
 import { createGuidedStart } from './guided-start';
@@ -19,16 +18,14 @@ let generation = '';
 let refreshing: Promise<void> | null = null;
 let invitationUpdatedAt = 0;
 const personalController = personal ? personalView(sync) : null;
-const demoController = demoView(sync);
 const backupController = backupView(() => sync(true));
 const companyController = createCompany(() => sync(true));
 const guidedController = createGuidedStart(() => sync(true));
 
-function renderSession(session: Session) {
+function renderSession(session: Session, expected?: number) {
   if (generation === session.generation && revision === session.revision) return;
   generation = session.generation;
   revision = session.revision;
-  const expected = session.group?.expectedPlayers;
   element('#count').textContent = expected
     ? `${session.players.length} / ${expected}`
     : `${session.players.length} presenti`;
@@ -38,14 +35,13 @@ function renderSession(session: Session) {
     const player = session.players[index];
     const row = text('li', '', `player${player ? '' : ' empty'}`);
     row.append(
-      text('span', player?.name.slice(0, 1).toLocaleUpperCase('it-IT') ?? '✧', 'player-avatar'),
+      text(
+        'span',
+        player?.name.slice(0, 1).toLocaleUpperCase('it-IT') ?? String(index + 1),
+        'player-avatar',
+      ),
     );
-    const description = document.createElement('div');
-    description.append(
-      text('span', player?.name ?? 'Posto libero', 'player-name'),
-      text('span', player ? 'Giocatore al tavolo' : 'In attesa di un giocatore', 'player-detail'),
-    );
-    row.append(description, text('span', String(index + 1).padStart(2, '0'), 'slot-number'));
+    row.append(text('span', player?.name ?? 'Posto libero', 'player-name'));
     return row;
   });
   element('#players').replaceChildren(...rows);
@@ -76,12 +72,13 @@ function sync(fresh = false): Promise<void> {
         invitationUpdatedAt = Date.now();
       }
       const scenarioOffer = ScenarioOfferSchema.parse(await request('/api/scenario-plan'));
-      renderSession(session);
+      const fixedSize = generationOffer.company?.length;
+      renderSession(session, fixedSize ?? session.group?.expectedPlayers);
       companyController.update(session, me.player, generationOffer, scenarioOffer);
-      personalController?.update(session, me.player);
+      personalController?.update(session, me.player, fixedSize);
       guidedController.update(session, me.player, generationOffer, scenarioOffer);
-      demoController.update(session, personal ? me.player : null);
       backupController.update(session, me.canManageBackups);
+      element('#backup-link').hidden = !me.canManageBackups;
       const requestedSession = new URL(location.href).searchParams.get('session');
       if (personal && requestedSession && requestedSession !== session.id) {
         element('#notice').textContent =
@@ -125,7 +122,7 @@ async function invitation() {
       const address = host.addresses.find((item) => item.address === select.value);
       element('#no-network').hidden = Boolean(address);
       element('#qr').hidden = !address;
-      select.disabled = !address;
+      element('#network').hidden = !address;
       if (address) {
         element<HTMLImageElement>('#qr').src =
           `/api/qr?address=${encodeURIComponent(address.address)}&session=${encodeURIComponent(address.joinUrl)}`;
@@ -139,6 +136,8 @@ async function invitation() {
   } catch {
     element('#no-network').hidden = false;
     element('#qr').hidden = true;
+    element('#network').hidden = true;
+    element('#no-network').textContent = 'QR non disponibile. Riprovo tra qualche secondo.';
   }
 }
 void poll();

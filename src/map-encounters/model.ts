@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { ClockObservationSchema, InputError, parseAssemblyInput } from '../map-assembly/model';
 
 const int32 = z.int().min(-2147483648).max(2147483647);

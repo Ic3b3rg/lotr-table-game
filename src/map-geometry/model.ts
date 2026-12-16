@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { ContentIdSchema } from '../shared/catalog';
 
 export type Cube = [number, number, number];

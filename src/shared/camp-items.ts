@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { ContentIdSchema } from './catalog';
 import { CopyIdSchema } from './preparation';
 import { HashSchema, SourceSchema, Int32Schema } from './generated-map';
