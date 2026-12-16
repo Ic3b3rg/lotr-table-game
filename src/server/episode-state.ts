@@ -260,7 +260,8 @@ const proofs = new Map<string, { records: string; value: Proof }>();
 /** Both epochs are replayed from frozen sources, never from mutually agreeing output hashes. */
 export function replayEpisode(state: State, cycle: CycleState): Proof {
   invariant(
-    (cycle.version === 3 || cycle.version === 4 || cycle.version === 5) &&
+    (cycle.version === 5) === (state.schemaVersion === 37) &&
+      (cycle.version === 3 || cycle.version === 4 || cycle.version === 5) &&
       cycle.seed.departure &&
       state.episodes &&
       (cycle.version === 3
@@ -273,6 +274,7 @@ export function replayEpisode(state: State, cycle: CycleState): Proof {
   const b = cycle.seed.departure,
     archive = state.episodes!.at(-1)!,
     context = digest({
+      schemaVersion: state.schemaVersion,
       archives: b.version === 'camp-departure-v2' ? b.chainFingerprint : digest(state.episodes),
       boundary: b,
       players: state.players.map((p) => p.id),

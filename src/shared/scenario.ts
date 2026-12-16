@@ -1272,6 +1272,9 @@ export const ScenarioSchema = z.strictObject({
 export type Scenario = z.infer<typeof ScenarioSchema>;
 const publicExplorations = ScenarioSchema.shape.explorations.unwrap();
 export const ScenarioViewSchema = ScenarioSchema.extend({
+  // Before placement the public map is empty. The saved scenario still needs its full geometry.
+  tiles: z.array(ScenarioSchema.shape.tiles.element).max(200),
+  spaceBindings: z.array(ScenarioSchema.shape.spaceBindings.element).max(1000),
   campContinuation: z.boolean().optional(),
   journeyStartup: JourneyStartupStateSchema.pick({ version: true, stage: true }).optional(),
   mainMission: z

@@ -450,6 +450,24 @@ function preflight(state: State, raw: unknown) {
       combat = checked.startup.pack.manifest.combat
         ? verifyCombatClosure(checked.startup.pack.manifest.combat)
         : undefined;
+    if (checked.startup.pack.manifest.journeyMain) {
+      const skills = checked.startup.pack.manifest.failure!.partyBonus.skills;
+      invariant(
+        deckSource.choices.every((hero) =>
+          hero.recipe.cards.every(
+            ({ cardId }) =>
+              s.deckCatalog.cards.some((c) => c.id === cardId && c.kind === 'title') ||
+              skills.some((skill) => skill.cardId === cardId),
+          ),
+        ) &&
+          skills.every(
+            (skill) =>
+              skill.modelId !== null ||
+              cards.some((c) => c.id === skill.cardId && c.kind === 'weakness'),
+          ),
+        'Abilità della compagnia senza identità per terminare il viaggio.',
+      );
+    }
     if (combat) {
       for (const cardId of selected) {
         const skill =

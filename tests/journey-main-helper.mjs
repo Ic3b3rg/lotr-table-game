@@ -102,7 +102,7 @@ export async function firstMainTurn(t, options = {}) {
       agreed: true,
     }),
   );
-  await drainPhase(r);
+  await drainPhase(r, { onBoundary: (s) => options.onStartup?.(r, s) });
   assert.equal((await readSession(r.host)).scenario.journeyStartup.stage, 'action');
   await mainCheckpoint(r, 'first-main-turn');
   return r;

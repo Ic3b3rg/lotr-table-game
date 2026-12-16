@@ -37,6 +37,13 @@ test('A3 linear chain survives COMMIT SIGKILL, pending owners, packless restore 
   await saveCheckpoint(r, 'recovery-second-camp-confirmed');
   const original = await readBackup(r.host),
     worker = join(r.directory, 'a3-commit-worker.mjs');
+  const previous = original.payload.state;
+  assert.equal(previous.schemaVersion, 36);
+  runtime.validateEpisodeState(previous);
+  assert.throws(
+    () => runtime.validateEpisodeState({ ...previous, schemaVersion: 37 }),
+    /Origine episodio2/,
+  );
   await build({
     stdin: {
       resolveDir: process.cwd(),

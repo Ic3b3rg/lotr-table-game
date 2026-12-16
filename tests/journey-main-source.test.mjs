@@ -529,3 +529,25 @@ test('pure ranger no-resource inspection shows the current nonlogging popup with
     'a later branch is not exposed as current inspection',
   );
 });
+
+for (const [label, edit] of [
+  [
+    'swapped fixed resources',
+    (m) => {
+      const [, a, b] = m.journeyMain.owners;
+      [a.model, b.model] = [b.model, a.model];
+    },
+  ],
+  ['missing tile presentation', (m) => m.exploration.tiles.pop()],
+  ['missing bonus skills', (m) => (m.failure.partyBonus.skills = [])],
+  [
+    'duplicate bonus skill',
+    (m) => m.failure.partyBonus.skills.push(m.failure.partyBonus.skills[0]),
+  ],
+])
+  test('rejects re-signed departure with ' + label, async () => {
+    const c = (await mainAuthority()).continuation;
+    edit(c.startup.pack.manifest);
+    resignJourneyMain(c);
+    assert.throws(() => runtime.validateJourneyDepartureSource(c));
+  });

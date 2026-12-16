@@ -2535,6 +2535,8 @@ export function interactScenario(
     requireThreatTokenResources(state, i!.definition, c.heroId);
   }
   const entry = encounterEntry(sc.pack, i!, sc.globals);
+  if (!entry && journeyMain(state))
+    fail('SCENARIO_CHOICE_CHANGED', 'Questo segnalino non offre azioni in questa visita.');
   let entryChoice:
     | NonNullable<NonNullable<Scenario['play']>['attempts'][number]['entryChoice']>
     | undefined;

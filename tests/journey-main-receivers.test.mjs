@@ -9,7 +9,8 @@ import { buildSync } from 'esbuild';
 
 const code = buildSync({
   stdin: {
-    contents: "export {startPhaseEvent} from './src/scenario/runtime'",
+    contents:
+      "export {startPhaseEvent,interactScenario} from './src/scenario/runtime';export {explorationProblem} from './src/shared/exploration'",
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -17,7 +18,7 @@ const code = buildSync({
   platform: 'node',
   format: 'esm',
 }).outputFiles[0].contents;
-const { startPhaseEvent } = await import(
+const { startPhaseEvent, explorationProblem, interactScenario } = await import(
   'data:text/javascript;base64,' + Buffer.from(code).toString('base64')
 );
 
@@ -158,4 +159,86 @@ test('A3 keeps non-selectable catalog records, requiring receivers for every sou
   placed.generator.template.placement.sections[1].sectionEncounterSources = [source];
   update(placed);
   assert.throws(() => runtime.validateJourneyDepartureSource(placed), /Closure degli incontri/);
+});
+
+test('guarded reveal permits exploration only if every signal receiver can settle', async () => {
+  const {
+    startup: { pack },
+  } = (await mainAuthority()).continuation;
+  const tileSource = pack.manifest.exploration.tiles[0].source;
+  const sender = guarded(),
+    receiver = guarded();
+  receiver.source = 'example.assets:59712';
+  receiver.handlers = { SIGNAL: 2 };
+  pack.definitions.push(sender, receiver);
+  const prefab = { source: 'example.assets:59713', fsmSource: sender.source };
+  pack.manifest.prefabs.push(prefab);
+  const problem = () =>
+    explorationProblem(
+      { pack },
+      {
+        spaces: [{ id: 'here', tileSource }],
+        assignments: [{ spaceId: 'here', prefab }],
+      },
+      tileSource,
+    );
+  assert.equal(problem(), null);
+  receiver.handlers.SIGNAL = 1;
+  assert.ok(problem(), 'recursive signals are not safe to enter');
+  receiver.handlers.SIGNAL = 0;
+  assert.ok(problem(), 'missing release');
+  delete receiver.handlers.SIGNAL;
+  receiver.deferredHandlers.SIGNAL = true;
+  assert.ok(problem(), 'uncompiled receiver');
+});
+
+test('a direct command cannot turn inspection into a paid ranger visit', async () => {
+  const {
+    startup: { pack },
+  } = (await mainAuthority()).continuation;
+  const cap = pack.manifest.journeyMain,
+    owner = cap.owners[0];
+  const i = {
+    id: 'ranger',
+    definition: owner.definition,
+    prefab: owner.prefab,
+    state: 2,
+    visible: true,
+    settled: true,
+    stopped: false,
+    spaceId: 'start',
+    variables: { ARROW: false, SUPPLIES: false },
+  };
+  const heroId = 'hero',
+    playerId = 'player',
+    heroes = [{ heroId, playerId, spaceId: 'here', actionsUsed: 0 }];
+  const state = {
+    schemaVersion: 37,
+    scenario: {
+      pack,
+      phase: 'action',
+      play: { attempts: [] },
+      instances: [i],
+      spaceBindings: [{ sourceId: 'start', id: 'here' }],
+      globals: { [cap.bindings.found]: false },
+      journeyMain: { tokens: [] },
+    },
+    physical: { cycle: { version: 5 }, lastStand: {}, snapshot: { active: null } },
+    preparation: { heroes },
+    round: { heroes, phase: 'action', activeHeroId: heroId },
+    journey: { heroes },
+  };
+  const before = structuredClone(state);
+  assert.throws(
+    () =>
+      interactScenario(
+        state,
+        playerId,
+        { heroId, instanceId: i.id, sourceFingerprint: hash(i) },
+        undefined,
+        true,
+      ),
+    /non offre azioni/,
+  );
+  assert.deepEqual(state, before);
 });

@@ -127,6 +127,30 @@ export function validateJourneyDepartureSource(raw: unknown) {
       digest(geometry.cornerSin) === digest([0.5, 1, 0.5, -0.5, -1, -0.5]),
     'Ricetta, ordine o posa viaggio3 diversi dalla fonte.',
   );
+  if (main) {
+    invariant(
+      pack.manifest.journeyMain!.owners.every(({ section, model }) =>
+        selection.sections[section]?.fixedEncounterSources.includes(model),
+      ),
+      'Incontro principale assente dalla propria sezione fissa.',
+    );
+    const tiles = new Set(pack.manifest.exploration!.tiles.map((t) => t.source));
+    invariant(
+      geometry.tiles.every((tile) => tiles.has(tile.source)),
+      'Tessera del viaggio senza istruzione di esplorazione.',
+    );
+    const skills = pack.manifest.failure!.partyBonus.skills;
+    invariant(
+      new Set(skills.map((s) => s.cardId)).size === skills.length &&
+        s.deckCatalog.cards.every(
+          (card) =>
+            card.kind === 'title' ||
+            card.kind === 'purchased' ||
+            skills.some((skill) => skill.cardId === card.id),
+        ),
+      'Identità delle abilità di fine avventura incomplete o duplicate.',
+    );
+  }
   // The placement catalog is complete even for types never drawn by
   // collectPools. Fixed references and group members bypass that type test.
   // Keep the full generator intact and check all paths into an assignment.

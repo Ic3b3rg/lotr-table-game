@@ -14,7 +14,8 @@ function processingCloses(
   event: string,
   clues = false,
   deployment = false,
-  main = false,
+  main?: ScenarioDefinition[],
+  signals = new Set<string>(),
 ): boolean {
   if (d.deferredHandlers[event]) return false;
   if (d.handlers[event] === undefined) return true;
@@ -34,7 +35,30 @@ function processingCloses(
       for (const a of s.actions) {
         if (a.op === 'release') released = true;
         else if (a.op === 'stop') break;
-        else if (a.op === 'branchBool') {
+        else if (main && a.op === 'whenTrue') {
+          // A true guard transfers control now. False falls through to the next action.
+          if (!follow(a.event)) {
+            closed = false;
+            break;
+          }
+        } else if (main && a.op === 'broadcast') {
+          if (
+            signals.has(a.event) ||
+            !main.every((receiver) =>
+              processingCloses(
+                receiver,
+                a.event,
+                clues,
+                deployment,
+                main,
+                new Set([...signals, a.event]),
+              ),
+            )
+          ) {
+            closed = false;
+            break;
+          }
+        } else if (a.op === 'branchBool') {
           closed = follow(a.trueEvent) && follow(a.falseEvent);
           active.delete(key);
           memo.set(key, closed);
@@ -113,7 +137,7 @@ export function explorationProblem(
 ): string | null {
   const capability = sc.pack.manifest.exploration;
   const clues = !!sc.pack.manifest.clues || !!sc.pack.manifest.journeyMain,
-    main = !!sc.pack.manifest.journeyMain,
+    main = sc.pack.manifest.journeyMain ? sc.pack.definitions : undefined,
     deployment = !!sc.pack.manifest.followup;
   if (!capability?.tiles.some((t) => t.source === tileSource))
     return 'Questa tessera richiede effetti di esplorazione ancora in sviluppo.';

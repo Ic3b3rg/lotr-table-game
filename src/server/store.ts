@@ -446,12 +446,15 @@ export function publicSession(state: State, actorPlayerId: string | null = null)
     encounterFingerprints: Object.fromEntries(
       (state.scenario?.instances ?? [])
         .filter(
-          (i) => (!main || i.visible) && playableScenarioPrefab(state.scenario!.pack, i.prefab!),
+          (i) =>
+            (!main ||
+              main.scenario.mainMission!.entries.some((entry) => entry.instanceId === i.id)) &&
+            playableScenarioPrefab(state.scenario!.pack, i.prefab!),
         )
         .map((i) => [i.id, digest(i)]),
     ),
     explorationFingerprints: Object.fromEntries(
-      state.scenario?.pack.manifest.exploration && projection
+      state.scenario?.pack.manifest.exploration && projection && (!main || main.journey)
         ? projection.spaces.flatMap((s) => {
             const sc = state.scenario!,
               tile = sc.tiles.find((t) => t.source === s.tileSource)!;

@@ -248,8 +248,22 @@ async function scoutPrivacy(r, s) {
 }
 
 test('main children, Shadow, reveal, terminal and camp recover complete payloads and reject re-signed warm-cache tampering', async (t) => {
-  const r = await firstMainTurn(t),
-    seen = new Set();
+  const opening = new Set();
+  const r = await firstMainTurn(t, {
+    async onStartup(r, s) {
+      if (s.physical?.active?.mode !== 'scout' || s.journey) return;
+      assert.equal(s.mapGeneration, null);
+      assert.equal(s.scenario.pack.manifest.journeyMain, undefined);
+      assert.deepEqual(s.scenario.tiles, []);
+      assert.deepEqual(s.explorationFingerprints, {});
+      assert.deepEqual(s.encounterFingerprints, {});
+      assert.deepEqual(s.scenario.spaceBindings, []);
+      await scoutPrivacy(r, s);
+      opening.add(s.physical.active.actorPlayerId);
+    },
+  });
+  assert.equal(opening.size, 3, 'each opening Scout is private even before placement');
+  const seen = new Set();
   let commit = false;
   r.mainBoundary = async (s) => {
     assert.doesNotThrow(

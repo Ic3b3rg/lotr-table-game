@@ -41,17 +41,18 @@ export function journeyMainPhysicalView(
 /** Current instructions and visible geometry only. Frozen programs stay private. */
 export function journeyMainView(state: State, actorPlayerId: string | null) {
   const main = journeyMain(state);
-  if (!main || !state.journey) return undefined;
+  if (!main) return undefined;
   const { sc, cap, data } = main;
-  const map = scenarioMapView(state);
-  invariant(map, 'Mappa principale assente.');
+  // Opening Scouts precede the placement of heroes. Privacy starts at departure.
+  const map = state.journey ? scenarioMapView(state) : null;
+  invariant(!state.journey || map, 'Mappa principale assente.');
   const clean = structuredClone(sc);
   clean.completedSetup = clean.completedSetup.filter(
     (c) =>
       c.kind !== 'scout' ||
       state.preparation?.heroes.some((h) => h.heroId === c.heroId && h.playerId === actorPlayerId),
   );
-  const visible = sc.instances.filter((i) => i.kind === 'encounter' && i.visible);
+  const visible = sc.instances.filter((i) => map && i.kind === 'encounter' && i.visible);
   const entries: NonNullable<ScenarioView['mainMission']>['entries'] = visible.flatMap((i) => {
     const a = encounterEntry(sc.pack, i, sc.globals)?.action;
     if (!a) return [];
@@ -139,8 +140,8 @@ export function journeyMainView(state: State, actorPlayerId: string | null) {
   clean.commands = [];
   clean.effects = [];
   clean.messageLog = clean.messageLog.map((m, n) => ({ id: `message-${n}`, text: m.text }));
-  clean.tiles = clean.tiles.filter((t) => t.visible);
-  const visibleSpaces = new Set(map.definition.spaces.map((s) => s.id));
+  clean.tiles = clean.tiles.filter((t) => map && t.visible);
+  const visibleSpaces = new Set(map?.definition.spaces.map((s) => s.id));
   clean.spaceBindings = clean.spaceBindings.filter((s) => visibleSpaces.has(s.id));
   delete clean.journeyMain;
   delete clean.rounds;
@@ -156,7 +157,7 @@ export function journeyMainView(state: State, actorPlayerId: string | null) {
     clean.enemies.cursor = 0;
     clean.enemies.attempts = [];
     clean.enemies.groups = clean.enemies.groups.filter((g) =>
-      map.groups.some((v) => v.id === g.id),
+      map?.groups.some((v) => v.id === g.id),
     );
   }
   const pending = (q: ScenarioRequest | null) =>
@@ -226,17 +227,21 @@ export function journeyMainView(state: State, actorPlayerId: string | null) {
         label: confirmation.label,
         cancelLabel: confirmation.cancelLabel,
       },
-      unexplored: map.unexplored,
-      groups: map.groups.map((g) => ({ groupId: g.id, name: g.name, bonuses: g.bonuses })),
-      markers: map.markers.flatMap((m) =>
-        m.kind === 'enemy' || m.kind === 'exploration' ? [{ ...m, kind: m.kind }] : [],
-      ),
+      unexplored: map?.unexplored ?? [],
+      groups: map?.groups.map((g) => ({ groupId: g.id, name: g.name, bonuses: g.bonuses })) ?? [],
+      markers:
+        map?.markers.flatMap((m) =>
+          m.kind === 'enemy' || m.kind === 'exploration' ? [{ ...m, kind: m.kind }] : [],
+        ) ?? [],
       destination: sc.conclusion ? sc.pack.manifest.failure!.next : null,
       bonusText: sc.conclusion?.bonusLore ? sc.pack.manifest.failure!.partyBonus.text : null,
     },
   };
   return {
     scenario: view,
-    journey: map.definition.spaces.length ? { ...state.journey, definition: map.definition } : null,
+    journey:
+      state.journey && map?.definition.spaces.length
+        ? { ...state.journey, definition: map.definition }
+        : null,
   };
 }
