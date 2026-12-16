@@ -18,3 +18,4 @@ export { battleGeometry } from './battle-startup';
 export { generateBattleDeployment } from './battle-deployment';
 
 export { parseFixedJourney, bindFixedJourney } from './fixed-journey';
+export { fifthOpening } from './fifth-opening';

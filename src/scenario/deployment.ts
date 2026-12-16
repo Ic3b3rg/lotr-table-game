@@ -24,47 +24,7 @@ export function materializeDeployment(
   const p = state.mapGeneration.projection;
   const visible = (source: string) =>
     sc.tiles.some((t) => t.source === source && t.visible && t.explored);
-  const tiles = p.sections.flatMap((s) => s.tiles);
-  const occupied = new Map(
-    tiles.flatMap((t) => t.hexes.map((h) => [cubeKey(h.globalCoords), t.source] as const)),
-  );
-  const spaces = p.spaces
-    .filter((s) => visible(s.tileSource))
-    .map((s) => {
-      const tile = tiles.find((t) => t.source === s.tileSource)!;
-      const hexes = tile.hexes.filter((h) => h.space === s.index);
-      invariant(hexes.length, 'Posa spawn senza esagoni congelati.');
-      const sum = hexes.reduce((sum, h) => plus(sum, h.worldCenter), [0, 0, 0] as [
-        number,
-        number,
-        number,
-      ]);
-      const position: [number, number, number] = [
-        f(sum[0] / hexes.length),
-        f(sum[1] / hexes.length),
-        f(sum[2] / hexes.length),
-      ];
-      const outside = tile.shape.edges.some((e) => {
-        const h = tile.hexes[e.hex]!;
-        const neighbor = occupied.get(
-          cubeKey(
-            add(
-              h.globalCoords,
-              directionCube(normalizeDirection(e.direction + tile.compositeRotation)),
-            ),
-          ),
-        );
-        return !neighbor || !visible(neighbor);
-      });
-      return {
-        id: s.id,
-        sectionId: s.sectionId,
-        tileSource: s.tileSource,
-        position,
-        connected: s.connected,
-        outside,
-      };
-    });
+  const spaces = deploymentSpaces(p, visible);
   const store = a.points.scope === 'global' ? sc.globals : i.variables;
   const points = store[a.points.name],
     enemyPoints = sc.globals[cap.enemyPointsBinding];
@@ -125,4 +85,52 @@ export function requiresProvocation(state: State, heroId: string) {
   const ordinary = state.journey?.heroes.find((h) => h.heroId === heroId)?.spaceId;
   const source = state.scenario?.spaceBindings.find((b) => b.id === ordinary)?.sourceId;
   return livingEnemyGroups(state).some((g) => g.placed && !g.exhausted && g.spaceId === source);
+}
+
+/** Only the explored part of the frozen board participates in a deployment. */
+export function deploymentSpaces(
+  p: import('../shared/generated-map').Projection,
+  visible: (source: string) => boolean,
+) {
+  const tiles = p.sections.flatMap((s) => s.tiles);
+  const occupied = new Map(
+    tiles.flatMap((t) => t.hexes.map((h) => [cubeKey(h.globalCoords), t.source] as const)),
+  );
+  return p.spaces
+    .filter((s) => visible(s.tileSource))
+    .map((s) => {
+      const tile = tiles.find((t) => t.source === s.tileSource)!;
+      const hexes = tile.hexes.filter((h) => h.space === s.index);
+      invariant(hexes.length, 'Posa spawn senza esagoni congelati.');
+      const sum = hexes.reduce((sum, h) => plus(sum, h.worldCenter), [0, 0, 0] as [
+        number,
+        number,
+        number,
+      ]);
+      const position: [number, number, number] = [
+        f(sum[0] / hexes.length),
+        f(sum[1] / hexes.length),
+        f(sum[2] / hexes.length),
+      ];
+      const outside = tile.shape.edges.some((e) => {
+        const h = tile.hexes[e.hex]!;
+        const neighbor = occupied.get(
+          cubeKey(
+            add(
+              h.globalCoords,
+              directionCube(normalizeDirection(e.direction + tile.compositeRotation)),
+            ),
+          ),
+        );
+        return !neighbor || !visible(neighbor);
+      });
+      return {
+        id: s.id,
+        sectionId: s.sectionId,
+        tileSource: s.tileSource,
+        position,
+        connected: s.connected,
+        outside,
+      };
+    });
 }
