@@ -149,3 +149,26 @@ The oversized upload test reproduced an intermittent connection reset during
 the write. The host now consumes excess bytes without storing them before
 replying with 413. Ten consecutive isolated runs passed. The backup download
 has a separate one-minute client timeout to accommodate the full history.
+
+## Regression on different starting spaces
+
+A run on the earlier branch stopped in the victory driver. On one generated
+map the hero needed to approach the visible group before attacking. The driver
+now checks reach at the decision and uses ordinary moves and attacks. Allies
+can assist from the second round. Waiting until after exploration had led to a
+real empty damage deck on the same history. No extra cards, forced draws or
+map rerolls were used.
+
+Replaying the retained first turn through the HTTP host reached the third
+camp with a victory. The assertions compare both earlier adventures, the
+cumulative role balances, inventory and destination 4. Separate in-memory
+checks of three saved starts exercised the ordinary command handler, including
+the private look before the second interaction choice. All three reached
+victory on round eight. The same three starts reached the loss camp in rounds
+12, 10 and 10 when playing out the threat track. These are command checks with
+synthetic content, distinct from the browser exercise.
+
+For the desktop and three seat projections, seven saved positions spanning
+all three adventures gave the same serialized output with and without the
+polling optimization. Camp preparation still uses the history for departure
+checks. Each seat retains its own view whenever private opening options exist.
