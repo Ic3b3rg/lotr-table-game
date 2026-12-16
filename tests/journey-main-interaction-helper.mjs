@@ -105,7 +105,13 @@ export async function exerciseMainInteraction(r) {
     const before = (await readBackup(r.host)).payload.state;
     const response = await ok(command(r.host, r.player, intent, s));
     const receipt = (await response.json()).receipt;
-    const pending = await readSession(r.host);
+    // On some layouts an enemy is ready in the ranger's space. Resolve its
+    // provocation before the look, without acknowledging the private card.
+    const committed = await readSession(r.host);
+    const provoked = !!committed.combat?.pending || !!committed.combat?.current;
+    const pending = provoked
+      ? await drainPhase(r, { pause: (view) => !!view.scenario?.pending })
+      : committed;
     assert.equal(pending.physical.active?.purpose, 'interaction-look');
     const lookPath = `/api/private/looks/${pending.scenario.pending.id}?generation=${pending.generation}`;
     assert.equal((await r.host.request(lookPath)).status, 401);
@@ -118,7 +124,14 @@ export async function exerciseMainInteraction(r) {
     const held = (await readBackup(r.host)).payload;
     const looks = held.state.physical.snapshot.resolution.privateLooks;
     assert.equal(looks.length, 1);
-    assert.deepEqual(held.state.preparation.heroes[0].deck, before.preparation.heroes[0].deck);
+    const currentDeck = held.state.physical.snapshot.resolution.resources.preparation.heroes.find(
+      (hero) => hero.heroId === heroId,
+    ).deck;
+    assert.equal(looks[0].copy, currentDeck.at(-1));
+    // A prior enemy test can spend cards. Looking itself never removes one.
+    if (!provoked)
+      assert.deepEqual(held.state.preparation.heroes[0].deck, before.preparation.heroes[0].deck);
+    else assert.equal(held.state.scenario.play.attempts.at(-1).instanceId, ranger.id);
     assert.equal(
       (await scenarioInput(r.host, r.other, { kind: 'physical-choice', option: 'continue' }))
         .status,
