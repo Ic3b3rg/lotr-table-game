@@ -1,3 +1,4 @@
+import { runtime } from './adventure3-startup-runtime.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -17,7 +18,7 @@ test('A5 preserves history and cannot be replayed as A3', async () => {
   raw.identity.adventureSource = 'example.assets:995';
   raw.template.selection.algorithm = 'source-selection-A5-v1';
   const pack = parseGeneratorPack(raw),
-    context = deriveContext(pack, {
+    company = {
       content,
       preparation: {
         status: 'prepared',
@@ -29,7 +30,8 @@ test('A5 preserves history and cannot be replayed as A3', async () => {
         })),
         weaknessDeck: [],
       },
-    });
+    },
+    context = deriveContext(pack, company);
   context.usedEncounterIds = [100001, 100002];
   context.usedGroupIds = [90099];
   const result = runGenerationAttempt(pack, context, {
@@ -51,7 +53,48 @@ test('A5 preserves history and cannot be replayed as A3', async () => {
   assert.throws(() =>
     parseGeneratorPack({ ...raw, identity: { ...raw.identity, adventureId: 3 } }),
   );
+  const prior = parseGeneratorPack(adventure3Generator(content));
+  const episode = (projection) => ({ mapGeneration: { status: 'frozen', projection } });
+  const a3 = runGenerationAttempt(
+    prior,
+    { ...deriveContext(prior, company), usedEncounterIds: [100001, 100002], usedGroupIds: [90099] },
+    {
+      requestedSeed: 1,
+      seed: 1,
+      attempt: 0,
+      incoming: prior.template.selection.incoming,
+      attempts: [],
+    },
+  ).projection;
+  const state = { ...company, episodes: [{}, {}, episode(a3)] };
+  const before = structuredClone(state);
+  const plan = runtime.generateCampJourney(pack, state, '8'.repeat(64));
+  assert.deepEqual(plan.projection.context.usedEncounterIds, a3.history.usedEncounterIds);
+  assert.deepEqual(plan.projection.context.usedGroupIds, a3.history.usedGroupIds);
+  assert.ok(
+    plan.projection.spaces.some(
+      (s) =>
+        s.id === plan.startSpaceId && s.tileSource === plan.projection.sections[0].tiles[0].source,
+    ),
+  );
+  assert.deepEqual(runtime.generateCampJourney(pack, state, '8'.repeat(64)), plan);
+  assert.deepEqual(state, before);
+  assert.throws(
+    () => runtime.generateCampJourney(pack, { ...state, episodes: [episode(a3)] }, '8'.repeat(64)),
+    /precedente/,
+  );
+  assert.throws(
+    () =>
+      runtime.generateCampJourney(
+        pack,
+        { ...state, episodes: [{}, {}, episode(result.projection)] },
+        '8'.repeat(64),
+      ),
+    /precedente/,
+  );
   const { fingerprint, ...data } = result.projection;
+  const noClock = { ...data, policy: { ...data.policy, stepMilliseconds: 0 } };
+  assert.throws(() => validateProjection({ ...noClock, fingerprint: hash(noClock) }));
   data.algorithm = 'frozen-A3-v1';
   assert.throws(() => validateProjection({ ...data, fingerprint: hash(data) }));
 });

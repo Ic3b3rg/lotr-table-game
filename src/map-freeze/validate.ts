@@ -1,4 +1,10 @@
-import { ProjectionSchema, type Projection, type GenerationContext } from '../shared/generated-map';
+import {
+  FIFTH_CLOCK_STEP_MS,
+  ProjectionSchema,
+  type Projection,
+  type GenerationContext,
+  type AttemptRecord,
+} from '../shared/generated-map';
 import { SourceRandom } from '../map-generation/primitives';
 import { rotate, canMatch, isConnection } from '../map-geometry/geometry';
 import {
@@ -38,6 +44,18 @@ function validateRngSequence(
     for (; samples < state.samples; samples++) replay.nextInt(0, 1);
     invariant(same(replay.snapshot(), state), 'RNG non coerente con seed e ordinale.');
   }
+}
+// A5 uses a progressing clock. Only elapsed placement time, never an
+// operation or trace limit, can advance its seed in addition to source errors.
+export function retryableAttempt(chapter: number, a: AttemptRecord) {
+  return (
+    (a.status === 'source-failure' && a.sourceErrorCode !== null) ||
+    (chapter === 5 &&
+      a.status === 'administrative-stop' &&
+      ['intra-section', 'inter-section'].includes(a.stage) &&
+      a.reason === 'clock-budget' &&
+      a.sourceErrorCode === null)
+  );
 }
 export function validateContext(c: GenerationContext) {
   invariant(
@@ -571,7 +589,9 @@ export function validateProjection(raw: unknown): Projection {
   );
   const id = p.context.adventureId;
   invariant(
-    p.algorithm === `frozen-A${id}-v1` && p.validationVersion === `A${id}-semantic-v1`,
+    p.policy.stepMilliseconds === (id === 5 ? FIFTH_CLOCK_STEP_MS : 0) &&
+      p.algorithm === `frozen-A${id}-v1` &&
+      p.validationVersion === `A${id}-semantic-v1`,
     'Formato della proiezione non corrispondente.',
   );
   invariant(
@@ -612,10 +632,7 @@ export function validateProjection(raw: unknown): Projection {
   validateRngSequence(p.successfulSeed, [p.rng.geometry, p.rng.final], maxSamples);
   p.attempts.forEach((a, i) =>
     invariant(
-      a.index === i &&
-        a.seed === ((p.requestedSeed + i) | 0) &&
-        a.status === 'source-failure' &&
-        a.sourceErrorCode !== null,
+      a.index === i && a.seed === ((p.requestedSeed + i) | 0) && retryableAttempt(id, a),
       'Retry incoerenti.',
     ),
   );

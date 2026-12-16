@@ -88,6 +88,8 @@ export const AttemptRecordSchema = z.strictObject({
   rng: SourceRandomStateSchema.nullable(),
   evidenceFingerprint: HashSchema,
 });
+// Less than the 200,000-observation bound even at the last 30-second deadline.
+export const FIFTH_CLOCK_STEP_MS = 0.2;
 export const NodePolicySchema = z.strictObject({
   policy: z.literal('node-clean-attempt-v1'),
   workerWallMilliseconds: z.literal(60000),
@@ -168,7 +170,9 @@ export const ProjectionDataSchema = z.strictObject({
   requestedSeed: Int32Schema,
   successfulSeed: Int32Schema,
   attempts: z.array(AttemptRecordSchema).max(63),
-  policy: NodePolicySchema,
+  policy: NodePolicySchema.extend({
+    stepMilliseconds: z.union([z.literal(0), z.literal(FIFTH_CLOCK_STEP_MS)]),
+  }),
   numericalPolicy: z.literal('portable-transform-f32-v1'),
   floatPolicy: z.literal('float32-per-operation-v1'),
   inputFingerprint: HashSchema,

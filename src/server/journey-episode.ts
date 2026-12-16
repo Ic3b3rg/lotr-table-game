@@ -1,3 +1,4 @@
+import { generateCampJourney } from './camp-journey-map';
 import type { State } from './state';
 import type { CampDepartureInput, JourneyDepartureCapability } from '../shared/camp-departure';
 import { EpisodeBoundarySchema } from '../shared/camp-departure';
@@ -8,17 +9,12 @@ import {
   validateJourneyDepartureSource,
   bindJourneyStartup,
 } from '../scenario/journey-startup-source';
-import { deriveContext } from '../map-freeze/pack';
-import { runGenerationAttempt } from '../map-freeze/pipeline';
-import type { Projection, AttemptRecord } from '../shared/generated-map';
 import { projectionToJourney } from '../scenario/geometry';
 import { beginScenario } from '../scenario/runtime';
-import { SourceRandom } from '../map-generation/primitives';
 import { digest } from '../map-freeze/hash';
 import { invariant } from '../map-freeze/validate';
 import { cycleUUID } from '../physical-resolution/cycle-request';
 import { newRound } from './rounds';
-import { ApiError } from './errors';
 import { initialCombat } from '../combat/controller';
 
 /** The third origin uses the existing generator, scenario executor and physical ledger. */
@@ -75,60 +71,18 @@ export function activateJourneyEpisode(
   };
   const originPreparation = structuredClone(preparation),
     generator = checked.generator;
-  const context = deriveContext(generator, {
-    content: state.content,
-    preparation,
-    groupItemCatalogIds: (campaign.inventory ?? []).map((i) => i.cardId),
-  });
-  const oldMap = state.episodes[0]!.mapGeneration;
-  invariant(oldMap?.status === 'frozen', 'Storia generata A1 assente.');
-  Object.assign(context, structuredClone(oldMap.projection.history));
-  const requestedSeed = Buffer.from(
-    digest({ stream: 'journey3-map-v1', entropy }),
-    'hex',
-  ).readInt32LE(0);
-  let incoming = generator.template.selection.incoming;
-  const attempts: AttemptRecord[] = [];
-  let projection: Projection | undefined;
-  for (let attempt = 0; attempt < 64; attempt++) {
-    const result = runGenerationAttempt(generator, context, {
-      requestedSeed,
-      seed: (requestedSeed + attempt) | 0,
-      attempt,
-      incoming,
-      attempts,
-    });
-    if (result.status === 'frozen') {
-      projection = result.projection;
-      break;
-    }
-    if (!result.retry)
-      throw new ApiError(
-        409,
-        'ADVENTURE3_GENERATION_GATED',
-        'La ricetta di viaggio si è fermata al proprio limite. Nessuna partenza o carta è stata applicata.',
-      );
-    incoming = result.incoming;
-    attempts.push(result.record);
-  }
-  if (!projection)
-    throw new ApiError(
-      409,
-      'ADVENTURE3_GENERATION_GATED',
-      'La generazione ha raggiunto il limite di tentativi. La Compagnia resta al campo.',
-    );
+  const { projection, startSpaceId, startSpaceIndex, seed, maximum } = generateCampJourney(
+    generator,
+    {
+      content: state.content,
+      preparation,
+      episodes: state.episodes,
+      groupItemCatalogIds: (campaign.inventory ?? []).map((i) => i.cardId),
+    },
+    entropy,
+  );
   const parsed = bindJourneyStartup(cap, projection),
-    start = projection.sections[0]!.tiles[0]!,
-    spaces = projection.spaces
-      .filter((s) => s.tileSource === start.source)
-      .sort((a, b) => a.index - b.index),
-    seed = Buffer.from(
-      digest({ stream: 'journey3-unity-range-port-v1', entropy }),
-      'hex',
-    ).readInt32LE(0),
-    random = new SourceRandom(seed),
-    startSpaceIndex = random.nextInt(0, spaces.length),
-    geometry = projectionToJourney(projection, spaces[startSpaceIndex]!.id, cap.target.name),
+    geometry = projectionToJourney(projection, startSpaceId, cap.target.name),
     journey = {
       id,
       definition: geometry.definition,
@@ -187,7 +141,7 @@ export function activateJourneyEpisode(
         startSpaceDraw: {
           policy: 'unity-range-port-v1',
           seed,
-          maximum: spaces.length,
+          maximum,
           value: startSpaceIndex,
         },
         campaign: {

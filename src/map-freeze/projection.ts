@@ -3,6 +3,7 @@ import type { EncounterInput } from '../map-encounters/model';
 import type { EncounterResult } from '../map-encounters/encounters';
 import { SourceRandom } from '../map-generation/primitives';
 import {
+  FIFTH_CLOCK_STEP_MS,
   ProjectionDataSchema,
   type GenerationContext,
   type AttemptRecord,
@@ -34,7 +35,10 @@ export function projectRealization(
     requestedSeed,
     successfulSeed: input.assembly.selection.context.seed,
     attempts,
-    policy: GENERATION_POLICY,
+    policy:
+      context.adventureId === 5
+        ? { ...GENERATION_POLICY, stepMilliseconds: FIFTH_CLOCK_STEP_MS }
+        : GENERATION_POLICY,
     numericalPolicy: assembly.numericalPolicy,
     floatPolicy: assembly.floatPolicy,
     inputFingerprint: encounters.inputFingerprint,

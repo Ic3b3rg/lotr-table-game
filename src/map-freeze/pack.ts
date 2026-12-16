@@ -3,6 +3,7 @@ import { statSync, readFileSync } from 'node:fs';
 import { ContentIdSchema, type Catalog } from '../shared/catalog';
 import { definitionId, type Preparation } from '../shared/preparation';
 import {
+  FIFTH_CLOCK_STEP_MS,
   GenerationContextSchema,
   HashSchema,
   Int32Schema,
@@ -65,10 +66,12 @@ const schema = z.strictObject({
     placement: z.unknown(),
   }),
 });
-function clock(attempt: number) {
+function clock(attempt: number, fifth: boolean) {
   return {
     policy: 'logical-clock-v1' as const,
-    stepMilliseconds: 0,
+    // A5's nine links can exhaust the search. Advance the portable clock
+    // before its trace limit, including on the longest (30 s) retry.
+    stepMilliseconds: fifth ? FIFTH_CLOCK_STEP_MS : 0,
     timeoutMilliseconds: Math.min(30, 6 * (attempt + 1)) * 1000,
   };
 }
@@ -92,7 +95,7 @@ function inputFrom(
       selection: { ...template.selection, context },
       geometry: template.geometry,
       execution: {
-        clock: clock(attempt),
+        clock: clock(attempt, template.selection.algorithm === 'source-selection-A5-v1'),
         maxOperations: GENERATION_POLICY.assemblyOperations,
         maxTraceEvents: GENERATION_POLICY.maxTraceEvents,
       },
@@ -100,7 +103,7 @@ function inputFrom(
     placement: template.placement,
     execution: {
       policy: 'encounter-operations-v1',
-      clock: clock(attempt),
+      clock: clock(attempt, template.selection.algorithm === 'source-selection-A5-v1'),
       maxOperations: GENERATION_POLICY.encounterOperations,
       maxTraceEvents: GENERATION_POLICY.maxTraceEvents,
     },
