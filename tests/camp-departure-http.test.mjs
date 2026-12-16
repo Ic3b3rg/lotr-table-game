@@ -12,6 +12,9 @@ test('three real owners depart a confirmed camp reached by the source victory co
   const r = await readyDeparture(t);
   const s = await confirmedCamp(r);
   assert.equal(s.scenario.conclusion.outcome, 'victory');
+  assert.equal(s.scenario.campContinuation, true);
+  assert.equal(Object.hasOwn(s.scenario.pack.manifest, 'campDeparture'), false);
+  assert.equal(s.campDeparture.available, true);
   assert.equal(
     s.scenario.conclusion.campaign.preparation.heroes.filter((h) => h.confirmedRevision).length,
     3,

@@ -372,22 +372,23 @@ export class Store {
           'È stato raggiunto il limite di prove per questa sessione.',
         );
       const result = apply(state);
-      if (state.mapGeneration || state.episodes) {
+      // Cycles validate the persisted state together with its receipts below,
+      // inside this transaction. Replaying before the write duplicated that work.
+      if (!state.physical?.cycle && (state.mapGeneration || state.episodes))
         StateSchema.parse(state);
-        for (const request of state.mapGeneration?.requests ?? [])
-          this.db
-            .prepare('UPDATE commands SET result = ? WHERE player_id = ? AND request_id = ?')
-            .run(
-              JSON.stringify(generationReceipt(state, request.requestId, request.type)),
-              request.playerId,
-              request.requestId,
-            );
-      }
+      for (const request of state.mapGeneration?.requests ?? [])
+        this.db
+          .prepare('UPDATE commands SET result = ? WHERE player_id = ? AND request_id = ?')
+          .run(
+            JSON.stringify(generationReceipt(state, request.requestId, request.type)),
+            request.playerId,
+            request.requestId,
+          );
       this.db.prepare('UPDATE session SET data = ? WHERE id = 1').run(JSON.stringify(state));
       this.db
         .prepare('UPDATE commands SET result = ? WHERE player_id = ? AND request_id = ?')
         .run(JSON.stringify(result), playerId, requestId);
-      if (state.physical?.cycle) this.read();
+      if (state.physical?.cycle) this.validated();
       this.db.exec('COMMIT');
       return result;
     } catch (error) {

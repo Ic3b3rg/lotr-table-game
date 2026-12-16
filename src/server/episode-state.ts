@@ -273,7 +273,7 @@ export function replayEpisode(state: State, cycle: CycleState): Proof {
   const b = cycle.seed.departure,
     archive = state.episodes!.at(-1)!,
     context = digest({
-      archives: state.episodes,
+      archives: b.version === 'camp-departure-v2' ? b.chainFingerprint : digest(state.episodes),
       boundary: b,
       players: state.players.map((p) => p.id),
     }),

@@ -1573,13 +1573,10 @@ export function scenarioView(sc: Scenario | null): ScenarioView | null {
     };
   }
   const { enemies, explorations, conclusion, journeyStartup, ...visible } = sc;
-  const publicPack = structuredClone(sc.pack);
-  if (
-    publicPack.manifest.campDeparture &&
-    publicPack.manifest.campDeparture.version !== 'source-camp-departure-v1'
-  )
-    delete publicPack.manifest.campDeparture;
-  else if (publicPack.manifest.campDeparture) delete publicPack.manifest.campDeparture.continuation;
+  // The client uses campContinuation and the current offer. Keep the next
+  // adventure's full program on the host, including during preparation.
+  const { campDeparture, ...manifest } = sc.pack.manifest;
+  const publicPack = structuredClone({ ...sc.pack, manifest });
   if (publicPack.manifest.battleStartup) delete publicPack.manifest.battleStartup.continuation;
   const publicEnemies = enemies ? (({ entropy: _entropy, ...rest }) => rest)(enemies) : null;
   let publicConclusion: ScenarioView['conclusion'];
@@ -1600,7 +1597,7 @@ export function scenarioView(sc: Scenario | null): ScenarioView | null {
   return {
     ...visible,
     pack: publicPack,
-    campContinuation: !!sc.pack.manifest.campDeparture,
+    campContinuation: !!campDeparture,
     ...(journeyStartup
       ? { journeyStartup: { version: journeyStartup.version, stage: journeyStartup.stage } }
       : {}),
