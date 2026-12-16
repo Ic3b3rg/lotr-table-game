@@ -492,7 +492,11 @@ export function advanceSourceActivations(state: State) {
     state.physical!.snapshot.active
   )
     return false;
-  while (startSourceActivation(state, frame.id)) {
+  // The last hero can fall while a ready group is still waiting. Return to
+  // executeEpisodeIntent so it can conclude the adventure before another draw.
+  for (;;) {
+    if (state.physical!.snapshot.lastStand?.terminal) return false;
+    if (!startSourceActivation(state, frame.id)) break;
     advanceCombat(state);
     if (state.combat!.active || state.scenario.pending || state.physical!.snapshot.active)
       return false;
