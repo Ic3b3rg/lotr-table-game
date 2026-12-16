@@ -170,9 +170,17 @@ export const JourneyDepartureCapabilitySchema = CampDepartureCapabilitySchema.pi
   startup: z.record(z.string(), z.unknown()),
   startupHash: hash,
 });
+export const JourneyMainDepartureCapabilitySchema = JourneyDepartureCapabilitySchema.extend({
+  version: z.literal('source-camp-departure-A3-v2'),
+});
+export const JourneyRecipeSchema = z.discriminatedUnion('version', [
+  JourneyDepartureCapabilitySchema,
+  JourneyMainDepartureCapabilitySchema,
+]);
 export const DepartureCapabilitySchema = z.discriminatedUnion('version', [
   CampDepartureCapabilitySchema,
   JourneyDepartureCapabilitySchema,
+  JourneyMainDepartureCapabilitySchema,
 ]);
 export const CampDepartureInputSchema = z.strictObject({
   kind: z.literal('camp-depart'),
@@ -311,7 +319,7 @@ export const JourneyStartupStateSchema = z.strictObject({
   campaign: BattleStartupStateSchema.shape.campaign,
 });
 export type CampDepartureCapability = z.infer<typeof CampDepartureCapabilitySchema>;
-export type JourneyDepartureCapability = z.infer<typeof JourneyDepartureCapabilitySchema>;
+export type JourneyDepartureCapability = z.infer<typeof JourneyRecipeSchema>;
 export type DepartureCapability = z.infer<typeof DepartureCapabilitySchema>;
 export type CampDepartureInput = z.infer<typeof CampDepartureInputSchema>;
 export type CampDepartureOffer = z.infer<typeof CampDepartureOfferSchema>;

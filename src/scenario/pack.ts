@@ -32,6 +32,15 @@ import {
 export function parseScenarioPack(raw: unknown) {
   const pack = ScenarioPackSchema.parse(raw);
   invariant(
+    pack.manifest.journeyMain || (pack.manifest.playablePrefabs?.length ?? 0) <= 1,
+    'Limite storico dei prefab giocabili ampliato senza autorità principale.',
+  );
+  invariant(
+    pack.manifest.combat?.source.format !== 'combat-closure-A3-main-v1' ||
+      !!pack.manifest.journeyMain,
+    'Combattimento principale viaggio3 senza la propria autorità.',
+  );
+  invariant(
     pack.manifest.combat?.source.format !== 'combat-closure-A3-v1' ||
       !!pack.manifest.journeyStartup,
     'Provocazioni viaggio3 in un’autorità storica.',
@@ -96,13 +105,13 @@ export function parseScenarioPack(raw: unknown) {
     'Manifest originale incompleto o estraneo.',
   );
   const definitions = new Map(pack.definitions.map((d) => [d.source, d]));
-  validateLinkedCapability(pack);
+  if (!pack.manifest.journeyMain) validateLinkedCapability(pack);
   validateBaseProducts(pack);
   validateItemCapability(pack);
   validateFirstCombat(pack);
   validateSearches(pack);
   validateThreatTokens(pack);
-  validateLairCapability(pack);
+  if (!pack.manifest.journeyMain) validateLairCapability(pack);
   validateClueCapability(pack);
   validateFailureCapability(pack);
   const exploration = pack.manifest.exploration;
@@ -312,7 +321,7 @@ export function parseScenarioPack(raw: unknown) {
         'Ordine azioni non valido.',
       );
       for (const a of s.actions) {
-        validateSourceHandler(a);
+        validateSourceHandler(a, !!pack.manifest.journeyMain);
         invariant(
           pack.manifest.journeyStartup ||
             !(
@@ -589,6 +598,7 @@ export function parseScenarioPack(raw: unknown) {
     );
   }
   for (const source of pack.manifest.playablePrefabs ?? []) {
+    if (pack.manifest.journeyMain?.owners.some((owner) => owner.prefab === source)) continue;
     const p = pack.manifest.prefabs.find((p) => p.source === source);
     invariant(p, 'Prefab giocabile assente.');
     const d = definitions.get(p.fsmSource)!;

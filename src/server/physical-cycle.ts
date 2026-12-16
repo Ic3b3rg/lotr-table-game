@@ -5,6 +5,7 @@ import {
   applyEpisodeDomain,
 } from './episode-state';
 import { createHash, randomBytes } from 'node:crypto';
+import { journeyMain } from '../scenario/journey-main';
 import { CombatIntentSchema, CombatOperationSchema } from '../shared/combat-controller';
 import {
   initialCombat,
@@ -13,7 +14,12 @@ import {
   advanceCombat,
   nextProvocation,
 } from '../combat/controller';
-import { CycleIntentSchema, type CycleIntent, type CycleState } from '../shared/physical-cycle';
+import {
+  CycleIntentSchema,
+  initialSourceCycle,
+  type CycleIntent,
+  type CycleState,
+} from '../shared/physical-cycle';
 import type { Command, Receipt } from '../shared/protocol';
 import { CommandSchema } from '../shared/protocol';
 import type { State } from './state';
@@ -404,7 +410,10 @@ function executeIntent(
     };
   }
   if (c.type === 'EXPLORE_SCENARIO') {
-    invariant(cycle.version === 2, 'Esplorazione in un ledger storico.');
+    invariant(
+      initialSourceCycle(cycle) || journeyMain(state),
+      'Esplorazione in un ledger storico.',
+    );
     exploreScenario(
       state,
       record.playerId,
@@ -548,14 +557,14 @@ function executeIntent(
   if (cycle.pending || p.snapshot.active)
     fail('PHYSICAL_PENDING', 'Concludi la conseguenza corrente prima di proseguire nel round.');
   if (
-    (cycle.version === 2 || !!state.scenario!.journeyStartup) &&
+    (initialSourceCycle(cycle) || !!state.scenario!.journeyStartup) &&
     (state.scenario!.pending ||
       state.scenario!.play!.active ||
       state.scenario!.explorations?.active)
   )
     fail('SCENARIO_PENDING', 'Concludi l’incontro prima di proseguire nel turno.');
   if (
-    cycle.version === 2 &&
+    initialSourceCycle(cycle) &&
     ['BEGIN_SHADOW', 'CONFIRM_SHADOW_STEP', 'END_RALLY', 'START_RALLY_SCOUT'].includes(c.type) &&
     !state.scenario!.pack.manifest.rounds
   )
@@ -822,7 +831,7 @@ function originalStartupPrefix(state: State, scenario: NonNullable<State['scenar
 }
 
 function replay(state: State, cycle: CycleState): Replay {
-  if (cycle.version >= 3) return replayEpisode(state, cycle);
+  if (cycle.version >= 3 && !initialSourceCycle(cycle)) return replayEpisode(state, cycle);
   const original = state.physical!;
   const {
     physical: _,
@@ -835,21 +844,19 @@ function replay(state: State, cycle: CycleState): Replay {
     ...environment
   } = state;
   const { snapshot: _snapshot, cycle: _cycle, ...origin } = original;
-  const prefix =
-    cycle.version === 2
-      ? originalStartupPrefix(state, cycle.seed.scenario!)
-      : original.runs.filter((r) => r.source.instanceId !== 'ordinary-cycle');
+  const prefix = initialSourceCycle(cycle)
+    ? originalStartupPrefix(state, cycle.seed.scenario!)
+    : original.runs.filter((r) => r.source.instanceId !== 'ordinary-cycle');
   const context = digest({
-    environment:
-      cycle.version === 2
-        ? {
-            ...environment,
-            scenario: cycle.seed.scenario,
-            skillTest: cycle.seed.skillTest,
-            scout: null,
-            combat: cycle.seed.combat,
-          }
-        : environment,
+    environment: initialSourceCycle(cycle)
+      ? {
+          ...environment,
+          scenario: cycle.seed.scenario,
+          skillTest: cycle.seed.skillTest,
+          scout: null,
+          combat: cycle.seed.combat,
+        }
+      : environment,
     origin: { ...origin, runs: prefix },
     seed: cycle.seed,
   });
@@ -881,12 +888,13 @@ function replay(state: State, cycle: CycleState): Replay {
     result = {
       work: {
         ...state,
+        ...(cycle.version === 5 ? { generation: cycle.seed.generation! } : {}),
         revision: cycle.seed.revision,
         round: structuredClone(cycle.seed.round),
         journey: structuredClone(cycle.seed.journey),
         physical: p,
         preparation: structuredClone(preparation),
-        ...(cycle.version === 2
+        ...(initialSourceCycle(cycle)
           ? {
               scenario: structuredClone(cycle.seed.scenario!),
               skillTest: structuredClone(cycle.seed.skillTest!),
@@ -902,6 +910,16 @@ function replay(state: State, cycle: CycleState): Replay {
     p = work.physical!,
     ledger = p.cycle!;
   for (const record of cycle.records.slice(receipts.length)) {
+    if (cycle.version === 5) {
+      invariant(record.generation, 'Comando principale senza generation.');
+      if (record.generation !== work.generation) {
+        invariant(
+          record.intent.expectedRevision > work.revision,
+          'Generation principale senza confine amministrativo.',
+        );
+        work.generation = record.generation;
+      }
+    }
     invariant(
       record.intent.expectedRevision >= work.revision,
       'Ordine del ledger ordinario modificato.',
@@ -956,7 +974,7 @@ export function applyPhysicalCycle(
     playerId,
     requestId,
     intent: c,
-    ...(cycle.version === 4 ? { generation: state.generation } : {}),
+    ...(cycle.version >= 4 ? { generation: state.generation } : {}),
     ...(p.lastStand ? { lastStandRules: p.lastStand.rules } : {}),
     ...(c.type === 'EXPLORE_SCENARIO' ||
     (c.type === 'SCENARIO_INPUT' &&
@@ -970,11 +988,11 @@ export function applyPhysicalCycle(
   });
   p.version = 3;
   const { work, receipts } = replay(state, cycle);
-  if (cycle.version >= 3) {
+  if (cycle.version >= 3 && !initialSourceCycle(cycle)) {
     applyEpisodeDomain(state, work);
     return receipts.at(-1)!;
   }
-  for (const key of cycle.version === 2
+  for (const key of initialSourceCycle(cycle)
     ? ([
         'physical',
         'preparation',
@@ -991,7 +1009,7 @@ export function applyPhysicalCycle(
 }
 export function validatePhysicalCycle(state: State) {
   const p = state.physical;
-  if (p?.cycle && p.cycle.version >= 3) {
+  if (p?.cycle && p.cycle.version >= 3 && !initialSourceCycle(p.cycle)) {
     validateEpisodeState(state);
     return;
   }
@@ -1003,7 +1021,7 @@ export function validatePhysicalCycle(state: State) {
     p.version === 3 &&
       state.scenario?.phase === 'action' &&
       state.scenario.pack.manifest.scope ===
-        (p.cycle.version === 2 ? 'original-encounter-v1' : 'synthetic-physical-p1'),
+        (initialSourceCycle(p.cycle) ? 'original-encounter-v1' : 'synthetic-physical-p1'),
     'Ledger ordinario fuori dal consumer supportato.',
   );
   if (p.cycle.version >= 2) {
@@ -1015,7 +1033,7 @@ export function validatePhysicalCycle(state: State) {
       'Ledger storico reinterpretato.',
     );
   const { work } = replay(state, p.cycle);
-  for (const key of p.cycle.version === 2
+  for (const key of initialSourceCycle(p.cycle)
     ? ([
         'physical',
         'preparation',
@@ -1038,7 +1056,7 @@ export function validateCycleReceipts(
 ) {
   const cycle = state.physical?.cycle;
   if (!cycle) return;
-  if (cycle.version >= 3) {
+  if (cycle.version >= 3 && !initialSourceCycle(cycle)) {
     validateEpisodeReceipts(state, commands);
     return;
   }
@@ -1046,7 +1064,7 @@ export function validateCycleReceipts(
   const relevant = commands.filter(
     (c) =>
       (ordinary.has(c.receipt.type as CycleIntent['type']) ||
-        (cycle.version === 2 &&
+        (initialSourceCycle(cycle) &&
           ['INTERACT_SCENARIO', 'SCENARIO_INPUT', 'EXPLORE_SCENARIO'].includes(c.receipt.type))) &&
       c.receipt.appliedRevision > cycle.seed.revision,
   );
@@ -1093,11 +1111,12 @@ export function initializeOriginalCycle(state: State) {
   if (sc.pack.manifest.combat) state.combat = initialCombat(state);
   p.version = 3;
   p.cycle = {
-    version: 2,
+    version: state.schemaVersion === 37 ? 5 : 2,
     ...(p.fronts?.artifact.interactionLook
       ? { interactionLookRules: p.fronts.artifact.interactionLook.version }
       : {}),
     seed: {
+      ...(state.schemaVersion === 37 ? { generation: state.generation } : {}),
       revision: state.revision + 1,
       round: structuredClone(state.round!),
       journey: structuredClone(state.journey!),
@@ -1126,8 +1145,21 @@ function originalSeedState(state: State): State {
       p.heroes.map((h) => h.heroId),
     );
   invariant(
-    cycle.version === 2 && sc && seed.preparation && seed.skillTest !== undefined,
+    initialSourceCycle(cycle) && sc && seed.preparation && seed.skillTest !== undefined,
     'Ledger originale senza confine completo.',
+  );
+  const departure = sc.pack.manifest.campDeparture;
+  const continuation =
+    departure?.version === 'source-camp-departure-v1' ? departure.continuation : undefined;
+  invariant(
+    cycle.version !== 5 ||
+      (state.schemaVersion === 37 &&
+        sc.pack.manifest.campDeparture?.version === 'source-camp-departure-v1' &&
+        continuation &&
+        typeof continuation === 'object' &&
+        !Array.isArray(continuation) &&
+        Reflect.get(continuation, 'version') === 'source-camp-departure-A3-v2'),
+    'Origine del nuovo ciclo senza autorità prospettica principale.',
   );
   invariant(
     sc.pack.manifest.combat

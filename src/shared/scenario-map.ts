@@ -1,6 +1,27 @@
 import type { Session } from './protocol';
 export function scenarioMapView(session: Pick<Session, 'scenario' | 'journey' | 'mapGeneration'>) {
   const { journey, scenario: sc, mapGeneration: g } = session;
+  if (journey && sc?.mainMission) {
+    const main = sc.mainMission;
+    return {
+      definition: journey.definition,
+      unexplored: main.unexplored,
+      nodes: sc.instances
+        .filter((i) => i.kind === 'encounter' && i.visible)
+        .map((i) => ({
+          instanceId: i.id,
+          spaceId: sc.spaceBindings.find((b) => b.sourceId === i.spaceId)!.id,
+          content: sc.pack.manifest.prefabs.find((p) => p.source === i.prefab)!,
+        })),
+      groups: (sc.enemies?.groups ?? []).map((g) => ({
+        ...g,
+        spaceId: sc.spaceBindings.find((b) => b.sourceId === g.spaceId)!.id,
+        name: main.groups.find((v) => v.groupId === g.id)!.name,
+        bonuses: main.groups.find((v) => v.groupId === g.id)!.bonuses,
+      })),
+      markers: main.markers,
+    };
+  }
   if (journey && sc?.battle) {
     const visible = sc.tiles[0]?.visible,
       cap = sc.pack.manifest.battleStartup!,

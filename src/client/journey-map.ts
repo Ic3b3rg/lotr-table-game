@@ -276,6 +276,7 @@ export function createJourneyMap(sync: () => Promise<void>) {
                 'map-node',
               ) as HTMLButtonElement;
               b.type = 'button';
+              b.dataset.instanceId = n.instanceId;
               b.onclick = () => {
                 inspection.open(n.instanceId);
               };

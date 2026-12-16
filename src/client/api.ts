@@ -9,11 +9,11 @@ export class RequestError extends Error {
   }
 }
 
-export async function request(path: string, body?: unknown): Promise<unknown> {
+export async function request(path: string, body?: unknown, timeoutMs?: number): Promise<unknown> {
   const controller = new AbortController();
   // Restoring replays the whole journal before committing the replacement.
   const timeout = path === '/api/restores' ? 300_000 : path === '/api/commands' ? 30_000 : 5_000;
-  const timer = setTimeout(() => controller.abort(), timeout);
+  const timer = setTimeout(() => controller.abort(), timeoutMs ?? timeout);
   try {
     const response = await fetch(path, {
       ...(body === undefined

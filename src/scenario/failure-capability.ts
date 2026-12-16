@@ -1,11 +1,16 @@
 import type { ScenarioPack } from '../shared/scenario';
 import { invariant } from '../map-freeze/validate';
 import { digest } from '../map-freeze/hash';
+import { validateJourneyMainCapability } from './journey-main-capability';
 
 export function isConclusionReward(pack: ScenarioPack, source: string, state: number) {
   const cap = pack.manifest.failure;
   if (!cap || source !== pack.principal) return false;
   const d = pack.definitions.find((d) => d.source === source)!;
+  if (pack.manifest.journeyMain)
+    return d.states.some(
+      (s) => s.index === state && s.actions.some((a) => a.op === 'awardXP' || a.op === 'lore'),
+    );
   if (pack.manifest.scope === 'battle-combat-v1')
     return d.states.some((s) => s.index === state && s.actions.some((a) => a.op === 'awardXP'));
   return (
@@ -16,6 +21,10 @@ export function isConclusionReward(pack: ScenarioPack, source: string, state: nu
 
 /** Only the certified failure/victory paths may use campaign mutation instructions. */
 export function validateFailureCapability(pack: ScenarioPack) {
+  if (pack.manifest.journeyMain) {
+    validateJourneyMainCapability(pack);
+    return;
+  }
   const cap = pack.manifest.failure;
   const operations = pack.definitions.flatMap((d) =>
     d.states.flatMap((s) =>

@@ -1,4 +1,5 @@
 import { transactCampPreparation, refreshCampPreparation } from './camp-preparation';
+import { journeyMain } from './journey-main';
 import {
   CampPreparationInputSchema,
   type CampPreparationReceipt,
@@ -70,6 +71,7 @@ export function beginThreatFailure(
   const sc = state.scenario!,
     cap =
       sc.pack.manifest.threatContinuations ??
+      journeyMain(state)?.cap ??
       (battlePhase(state) ? { methods: battlePhase(state)!.cap.methods } : undefined),
     rounds = sc.pack.manifest.rounds;
   if (sc.conclusion || !cap || !rounds) return false;
@@ -126,9 +128,11 @@ export function beginSourceVictory(
       ?.actions.find((a) => a.index === effect?.action),
     attempt = battleCallback(state) ?? sc.play?.attempts.find((a) => a.id === sc.play?.active),
     battle = battlePhase(state);
+  const main = journeyMain(state);
   invariant(
     !sc.conclusion &&
       ((cap && instance?.prefab === cap.prefab) ||
+        (main && instance?.prefab === main.cap.owners[0].prefab) ||
         (battle && instance?.id === battleCallback(state)?.logicInstanceId)) &&
       effect?.instanceId === instanceId &&
       action?.op === 'endGame' &&
@@ -183,7 +187,7 @@ function beginConclusion(
       outcome === 'victory'
         ? battlePhase(state)
           ? 'source-battle-victory-v1'
-          : sc.pack.manifest.lair!.version
+          : (journeyMain(state)?.cap.version ?? sc.pack.manifest.lair!.version)
         : cap.version,
     id: cycleUUID({ scenario: sc.id, requestId, timing, cause }),
     outcome,
@@ -209,8 +213,9 @@ function beginConclusion(
     bonusLore: bonus,
     nextAdventureId: null,
     alternatives: [],
-    completedAdventureIds:
-      sc.pack.manifest.battleStartup?.continuation !== undefined
+    completedAdventureIds: journeyMain(state)
+      ? [...sc.journeyStartup!.campaign.completedAdventureIds]
+      : sc.pack.manifest.battleStartup?.continuation !== undefined
         ? [...sc.battle!.campaign.completedAdventureIds]
         : [],
     transitionCount: 0,
@@ -232,7 +237,9 @@ function beginConclusion(
       state,
       principal.id,
       outcome === 'victory'
-        ? (battlePhase(state)?.cap.victoryEvent ?? sc.pack.manifest.lair!.event)
+        ? (journeyMain(state)?.cap.events.victory ??
+            battlePhase(state)?.cap.victoryEvent ??
+            sc.pack.manifest.lair!.event)
         : cap.event,
       true,
     ),
@@ -276,14 +283,16 @@ export function applyConclusionAction(
       : [];
     if (sc.pack.manifest.followup) reset.push(sc.pack.manifest.followup.enemyPointsBinding);
     c.campaign = {
-      ...(sc.pack.manifest.items || sc.pack.manifest.battleStartup?.combat
+      ...(sc.pack.manifest.items || sc.pack.manifest.battleStartup?.combat || journeyMain(state)
         ? {
             inventory: [
               ...new Map(
                 [
-                  ...(sc.pack.manifest.battleStartup?.continuation !== undefined
-                    ? sc.battle!.campaign.ownership.inventory
-                    : []),
+                  ...(journeyMain(state)
+                    ? sc.journeyStartup!.campaign.ownership.inventory
+                    : sc.pack.manifest.battleStartup?.continuation !== undefined
+                      ? sc.battle!.campaign.ownership.inventory
+                      : []),
                   ...(state.physical?.snapshot.resolution?.resources?.itemCustody ?? []).map(
                     ({ copy, cardId, modelId }) => ({ copy, cardId, modelId }),
                   ),
@@ -317,8 +326,9 @@ export function applyConclusionAction(
     };
     const playerCount = sc.pack.manifest.followup?.playerCountBinding;
     if (playerCount) c.campaign.sceneGlobals[playerCount] = state.preparation!.heroes.length;
-    if (sc.pack.manifest.battleStartup?.combat) {
-      const balances = structuredClone(sc.battle!.campaign.balances);
+    if (sc.pack.manifest.battleStartup?.combat || journeyMain(state)) {
+      const carried = journeyMain(state) ? sc.journeyStartup!.campaign : sc.battle!.campaign;
+      const balances = structuredClone(carried.balances);
       for (const reward of c.xp) {
         const balance = balances.find(
           (b) => b.heroId === reward.heroId && b.roleId === reward.roleId,
@@ -341,8 +351,7 @@ export function applyConclusionAction(
             ...h.prepared,
             ...(state.physical!.snapshot.resolution!.revealed.find((r) => r.heroId === h.heroId)
               ?.cards ?? []),
-            ...sc.battle!.campaign.ownership.heroes.find((o) => o.heroId === h.heroId)!
-              .purchasedCopies,
+            ...carried.ownership.heroes.find((o) => o.heroId === h.heroId)!.purchasedCopies,
           ]),
         ];
       }

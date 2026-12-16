@@ -40,6 +40,11 @@ export async function startHost(extraEnv = {}, { startupTimeoutMs = 8000 } = {})
     });
   });
   return {
+    processStatus: () => ({
+      pid: child.pid,
+      exitCode: child.exitCode,
+      signalCode: child.signalCode,
+    }),
     diagnostics: () => diagnostics,
     url,
     dataDir,

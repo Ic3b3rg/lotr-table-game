@@ -21,7 +21,9 @@ export function compileCombatClosure(raw: unknown) {
   bounded(raw);
   const source = CombatClosureSourceSchema.parse(raw);
   check(
-    source.format === 'combat-closure-A3-v1' || source.definitions.length <= 100,
+    source.format === 'combat-closure-A3-v1' ||
+      source.format === 'combat-closure-A3-main-v1' ||
+      source.definitions.length <= 100,
     'Inventario abilità ampliato fuori dal formato prospettico.',
   );
   check(
@@ -215,7 +217,8 @@ export function compileCombatClosure(raw: unknown) {
     check(
       digest(source.shadow.instructions.map((i) => i.source).sort()) ===
         digest(
-          (source.shadow.version === 'source-battle-shadow-v1'
+          (source.shadow.version === 'source-battle-shadow-v1' ||
+          source.format === 'combat-closure-A3-main-v1'
             ? [...new Set(instructionRefs)]
             : [...instructionRefs]
           ).sort(),

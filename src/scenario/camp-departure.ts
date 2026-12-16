@@ -17,9 +17,10 @@ import { verifyBattleMapArtifact } from '../battle-map';
 import { verifyCombatClosure } from '../combat/compiler';
 import { compileSourceDeployment } from '../combat/deployment-compiler';
 import { FrontArtifactSchema, validateFrontArtifact } from '../physical-resolution/front-program';
+import { requireInteractionCoverage } from '../physical-resolution/interaction-look';
 import { digest } from '../map-freeze/hash';
 import { invariant } from '../map-freeze/validate';
-import { boundPhysicalInput } from '../physical-content/validation';
+import { boundDepartureInput } from '../physical-content/validation';
 import { definitionId } from '../shared/preparation';
 import { physicalTitleSkills } from '../physical-resolution/title-skills';
 import { ApiError } from '../server/errors';
@@ -37,7 +38,7 @@ const irregularBonusRecords = new Set([
 let sourceCache: { key: string; result: ReturnType<typeof compileDepartureSource> } | undefined;
 /** Never opens paths, programs or seeds supplied by a caller. Cache only complete content, not headers. */
 export function validateCampDepartureSource(raw: unknown) {
-  boundPhysicalInput(raw);
+  boundDepartureInput(raw);
   const key = digest(raw);
   if (sourceCache?.key !== key) sourceCache = { key, result: compileDepartureSource(raw) };
   return structuredClone(sourceCache.result);
@@ -47,7 +48,7 @@ function compileDepartureSource(raw: unknown) {
     raw &&
     typeof raw === 'object' &&
     'version' in raw &&
-    raw.version === 'source-camp-departure-A3-v1'
+    (raw.version === 'source-camp-departure-A3-v1' || raw.version === 'source-camp-departure-A3-v2')
   )
     return validateJourneyDepartureSource(raw);
   const s = CampDepartureCapabilitySchema.parse(raw);
@@ -337,9 +338,13 @@ function preflight(state: State, raw: unknown) {
     raw &&
       typeof raw === 'object' &&
       'version' in raw &&
-      raw.version === 'source-camp-departure-A3-v1'
-      ? state.episodes?.length === 1 && state.physical?.cycle?.version === 4
-      : !state.episodes && state.physical?.cycle?.version === 2,
+      (raw.version === 'source-camp-departure-A3-v1' ||
+        raw.version === 'source-camp-departure-A3-v2')
+      ? state.episodes?.length === 1 &&
+          state.physical?.cycle?.version === (raw.version === 'source-camp-departure-A3-v2' ? 5 : 4)
+      : !state.episodes &&
+          (state.physical?.cycle?.version === 2 ||
+            (state.schemaVersion === 37 && state.physical?.cycle?.version === 5)),
     'Partenza fuori dalla catena prospettica verificata.',
   );
   if (state.episodes) validateEpisodeState(state);
@@ -374,7 +379,21 @@ function preflight(state: State, raw: unknown) {
       'Il messaggio EN dopo sconfitta richiede un proprietario per eroe; contesto multihero non attestato.',
     );
   validateFrontArtifact(state.physical!.raw, fronts, state.content!, s.campaignSkills);
-  if (s.version === 'source-camp-departure-A3-v1') {
+  const journeySource = s.version === 'source-camp-departure-v1' ? s.continuation : s;
+  if (journeySource !== undefined) {
+    const journey = validateJourneyDepartureSource(journeySource);
+    if (journey.s.version === 'source-camp-departure-A3-v2') {
+      validateFrontArtifact(
+        state.physical!.raw,
+        journey.fronts,
+        state.content!,
+        journey.s.campaignSkills,
+      );
+      if (journey.fronts.interactionLook)
+        requireInteractionCoverage(journey.fronts, state.content!, journey.s.heroIds);
+    }
+  }
+  if (s.version !== 'source-camp-departure-v1') {
     const checked = validateJourneyDepartureSource(s),
       cap = checked.startup.pack.manifest.journeyStartup!;
     invariant(
@@ -427,7 +446,7 @@ function preflight(state: State, raw: unknown) {
         .concat(s.deckCatalog.cards.filter((c) => c.kind === 'weakness').map((c) => c.id)),
     ),
   ];
-  if (s.version === 'source-camp-departure-A3-v1') {
+  if (s.version !== 'source-camp-departure-v1') {
     const checked = validateJourneyDepartureSource(s),
       combat = checked.startup.pack.manifest.combat
         ? verifyCombatClosure(checked.startup.pack.manifest.combat)

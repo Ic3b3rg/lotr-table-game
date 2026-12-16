@@ -12,11 +12,28 @@ const modelKey = (r: { sourceId: string; modelId: number }) => `${r.sourceId}\0$
 
 /** Rejects oversized/non-JSON trees before zod traverses untrusted arrays. */
 export function boundPhysicalInput(value: unknown): void {
+  boundTree(value, PHYSICAL_CONTENT_LIMITS.nodes);
+}
+
+// A campaign recipe contains a battle, the next journey generator and its
+// certified programs. Preserve all byte, array, object and depth limits.
+export function boundDepartureInput(value: unknown): void {
+  const descriptor = (key: string) =>
+    value && typeof value === 'object' ? Object.getOwnPropertyDescriptor(value, key) : undefined;
+  const version = descriptor('version')?.value;
+  const journey =
+    version === 'source-camp-departure-A3-v1' ||
+    version === 'source-camp-departure-A3-v2' ||
+    (version === 'source-camp-departure-v1' && descriptor('continuation')?.value !== undefined);
+  boundTree(value, journey ? 3 * PHYSICAL_CONTENT_LIMITS.nodes : PHYSICAL_CONTENT_LIMITS.nodes);
+}
+
+function boundTree(value: unknown, maxNodes: number): void {
   let nodes = 0;
   let bytes = 0;
   const ancestors = new Set<object>();
   const visit = (v: unknown, depth: number): void => {
-    if (++nodes > PHYSICAL_CONTENT_LIMITS.nodes || depth > PHYSICAL_CONTENT_LIMITS.depth)
+    if (++nodes > maxNodes || depth > PHYSICAL_CONTENT_LIMITS.depth)
       fail('Limite nodi/profondità.');
     if (typeof v === 'string') {
       if (v.length > PHYSICAL_CONTENT_LIMITS.string) fail('Limite stringa.');

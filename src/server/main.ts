@@ -74,7 +74,9 @@ const server = createServer(async (req, res) => {
     )
       limitRecovery(req.socket.remoteAddress ?? 'unknown');
     if (req.method === 'GET' && url.pathname === '/api/session') {
-      const body = store.sessionJson();
+      res.setHeader('cache-control', 'no-store');
+      res.setHeader('vary', 'Cookie');
+      const body = store.sessionJson(identity(req, store, table)?.id ?? null);
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
       return res.end(body);
     }
@@ -166,7 +168,7 @@ const server = createServer(async (req, res) => {
       const body = await input(req, JoinSchema);
       const player = joinPlayer(store, body);
       setIdentity(res, store, player);
-      return json(res, { player, session: publicSession(store.read()) }, 201);
+      return json(res, { player, session: publicSession(store.read(), player.id) }, 201);
     }
     if (req.method === 'POST' && url.pathname === '/api/recover') {
       const body = await input(req, RecoverSchema);
@@ -182,7 +184,7 @@ const server = createServer(async (req, res) => {
       const receipt = performCommand(store, player.id, command);
       if (command.type === 'GENERATE_ADVENTURE_MAP' || command.type === 'RESUME_ADVENTURE_MAP')
         store.generator.activate();
-      return json(res, { receipt, session: publicSession(store.read()) });
+      return json(res, { receipt, session: publicSession(store.read(), player.id) });
     }
     if (req.method === 'GET' && url.pathname === '/api/backups') {
       if (!canManageBackups())

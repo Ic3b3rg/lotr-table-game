@@ -3,6 +3,7 @@ import { campDepartureOffer } from '../scenario/camp-departure';
 import { combatView } from '../combat/controller';
 import { playableScenarioPrefab } from '../shared/clues';
 import { scenarioView } from '../shared/scenario';
+import { journeyMainView, journeyMainPhysicalView } from '../scenario/journey-main-view';
 import { scenarioReceiptProblem } from '../scenario/validate';
 import { explorationProblem, explorationSource } from '../shared/exploration';
 import { digest } from '../map-freeze/hash';
@@ -42,7 +43,7 @@ export class Store {
     data: string;
     commands: string;
     state: State;
-    sessionJson?: string;
+    sessions?: Map<string | null, string>;
   } | null = null;
   readonly cookieSecret: string;
   readonly journeyPlan: JourneyPlan | null;
@@ -150,11 +151,17 @@ export class Store {
     return { id, generation, players: players.map(({ id, name }) => ({ id, name })) };
   }
 
-  sessionJson() {
+  sessionJson(actorPlayerId: string | null = null) {
     const snapshot = this.validated();
-    return (snapshot.sessionJson ??= JSON.stringify(
-      publicSession(structuredClone(snapshot.state)),
-    ));
+    // In the third adventure the view includes private Scout choices.
+    // Share the public projection only when no seat-specific data is present.
+    const audience = snapshot.state.scenario?.journeyMain ? actorPlayerId : null;
+    const cache = (snapshot.sessions ??= new Map());
+    const previous = cache.get(audience);
+    if (previous !== undefined) return previous;
+    const body = JSON.stringify(publicSession(structuredClone(snapshot.state), audience));
+    cache.set(audience, body);
+    return body;
   }
 
   private validated(): NonNullable<Store['validatedRead']> {
@@ -395,7 +402,8 @@ export function advance(state: State) {
   state.updatedAt = new Date().toISOString();
 }
 
-export function publicSession(state: State) {
+export function publicSession(state: State, actorPlayerId: string | null = null) {
+  const main = journeyMainView(state, actorPlayerId);
   const projection =
     state.mapGeneration?.status === 'frozen' ? state.mapGeneration.projection : null;
   const physical = physicalView(
@@ -403,8 +411,9 @@ export function publicSession(state: State) {
     state.scenario?.pack.manifest.scope === 'original-encounter-v1' ||
       !!state.scenario?.pack.manifest.battleStartup?.battleRounds,
     !!state.scenario?.conclusion?.campaign,
-    !!state.scenario?.pack.manifest.battleStartup?.battleRounds,
+    !!state.scenario?.pack.manifest.battleStartup?.battleRounds || !!main,
   );
+  if (main) journeyMainPhysicalView(physical, state, actorPlayerId);
   const nextShadow = sourceShadowAvailability(state);
   if (physical && nextShadow) physical.nextShadow = nextShadow;
   const warning = shadowWarning(state);
@@ -428,14 +437,16 @@ export function publicSession(state: State) {
     ),
     scout: state.scout,
     round: state.round,
-    journey: state.journey,
+    journey: main ? main.journey : state.journey,
     group: state.group,
-    mapGeneration: state.mapGeneration,
-    scenario: scenarioView(state.scenario),
+    mapGeneration: main ? null : state.mapGeneration,
+    scenario: main?.scenario ?? scenarioView(state.scenario),
     ...(state.combat ? { combat: combatView(state) } : {}),
     encounterFingerprints: Object.fromEntries(
       (state.scenario?.instances ?? [])
-        .filter((i) => playableScenarioPrefab(state.scenario!.pack, i.prefab!))
+        .filter(
+          (i) => (!main || i.visible) && playableScenarioPrefab(state.scenario!.pack, i.prefab!),
+        )
         .map((i) => [i.id, digest(i)]),
     ),
     explorationFingerprints: Object.fromEntries(

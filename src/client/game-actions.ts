@@ -83,7 +83,12 @@ export function createGameActions(
         ].map((control) => ({ control, disabled: control.disabled }));
         for (const { control } of controls) control.disabled = true;
         try {
-          await request('/api/commands', pending.body);
+          // The prospective three-epoch main ledger can require a longer verified replay.
+          await request(
+            '/api/commands',
+            pending.body,
+            current.schemaVersion === 37 ? 60_000 : undefined,
+          );
           pending = null;
           await sync();
           completed = true;

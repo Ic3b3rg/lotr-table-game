@@ -22,6 +22,7 @@ import { definitionId } from '../shared/preparation';
 import { ApiError } from '../server/errors';
 import { verifySourceDeployment } from './deployment-compiler';
 import { preflightCombatOperation } from './preflight';
+import { journeyMain } from '../scenario/journey-main';
 import {
   threatMovements,
   moveEnemyOneSpace,
@@ -46,6 +47,7 @@ const fail = (code: string, message: string): never => {
   throw new ApiError(409, code, message);
 };
 let cached: { key: string; artifact: CombatClosure } | null = null;
+const mainArtifacts = new Map<string, CombatClosure>();
 export function combatArtifact(state: State) {
   const raw = state.scenario?.pack.manifest.combat;
   if (!raw)
@@ -54,6 +56,14 @@ export function combatArtifact(state: State) {
       'Il combattimento non è disponibile in questa avventura salvata.',
     );
   const key = digest(raw);
+  if (journeyMain(state)) {
+    const known = mainArtifacts.get(key);
+    if (known) return known;
+    const artifact = verifyCombatClosure(raw);
+    if (mainArtifacts.size >= 2) mainArtifacts.delete(mainArtifacts.keys().next().value!);
+    mainArtifacts.set(key, artifact);
+    return artifact;
+  }
   if (cached?.key === key) return cached.artifact;
   const artifact = verifyCombatClosure(raw);
   cached = { key, artifact };
@@ -438,6 +448,11 @@ export function startHeroAttack(
   requestId: string,
 ) {
   const cs = state.combat;
+  if (state.scenario?.journeyStartup && !journeyMain(state))
+    fail(
+      'ADVENTURE3_CONTINUATION_GATED',
+      'L’attacco richiede la capacità principale viaggio3. Nessun costo è stato applicato.',
+    );
   if (!cs)
     fail('COMBAT_UNAVAILABLE', 'Il combattimento non è disponibile in questa avventura salvata.');
   const option = checkAttack(state, c, playerId);
@@ -1236,7 +1251,7 @@ export function combatView(state: State): CombatView | undefined {
   const turnHero = grant?.recipientHeroId ?? sourceGrant?.actorHeroId ?? state.round?.activeHeroId;
   const available =
     turnHero &&
-    !state.scenario?.journeyStartup &&
+    (!state.scenario?.journeyStartup || !!journeyMain(state)) &&
     !state.combat.operation &&
     (!a || !!grant) &&
     !state.physical?.snapshot.active &&

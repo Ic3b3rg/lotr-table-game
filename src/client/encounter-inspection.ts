@@ -38,6 +38,7 @@ export function createEncounterInspection(
     selected: string | null = null;
   const node = () => session?.scenario?.instances.find((i) => i.id === selected);
   const confirmation = (i: ScenarioInstance) =>
+    session!.scenario!.mainMission?.entries.find((e) => e.instanceId === i.id)?.action ??
     encounterEntry(session!.scenario!.pack, i, session!.scenario!.globals)?.action;
   function controls() {
     const sc = session?.scenario,
@@ -89,7 +90,10 @@ export function createEncounterInspection(
     choices.replaceChildren(commit);
     commit.onclick = () => submitChoice();
     delete commit.dataset.encounterChoice;
-    if (sc.pack.manifest.firstCombat?.prefab === i.prefab && a?.op === 'choice') {
+    if (
+      (sc.mainMission || sc.pack.manifest.firstCombat?.prefab === i.prefab) &&
+      a?.op === 'choice'
+    ) {
       const options = encounterOptions(a, i, sc.globals).filter((o) => o.cost === 'interact');
       for (const [index, option] of options.entries()) {
         const button = index === 0 ? commit : document.createElement('button');
@@ -105,28 +109,31 @@ export function createEncounterInspection(
     }
     body.replaceChildren(sourceText(a?.text ?? m.inspection));
     const remaining = session!.journey?.travel?.remaining ?? 0;
-    info.textContent = !supported
-      ? sc.pack.manifest.clues?.fort.prefab === i.prefab
-        ? 'Il covo è individuato. L’interazione finale e la conclusione dell’avventura richiedono ancora i loro effetti. Ispezionare e annullare è gratuito; nessuna azione viene consumata.'
-        : 'Ispezionare e annullare è gratuito. Questo segnalino richiede effetti ancora in sviluppo.'
-      : a?.op === 'choice' && !option
-        ? 'Questo luogo attende ciò che serve per proseguire. Leggere e allontanarsi è gratuito; la Compagnia può tornare più tardi.'
-        : allowed
-          ? `${catalog?.heroes.find((h) => h.id === hero?.heroId)?.name.text ?? 'Eroe di turno'} · conferma: 1 azione${cost ? ` e ${cost} ispirazione richiesta dalle carte attive` : ``}. Movimenti del viaggio conservati: ${remaining}. Le prove e le scelte sono la continuazione dell’interazione.`
-          : sc.pending
-            ? 'Completa la richiesta dell’avventura. L’ispezione è gratuita.'
-            : !hero
-              ? 'Inizia il turno di un eroe e raggiungi questa casella. L’ispezione è gratuita.'
-              : hero.playerId !== player?.id
-                ? 'Conferma dal posto del proprietario dell’eroe di turno.'
-                : position?.spaceId !== space
-                  ? 'Raggiungi questa casella prima di confermare. L’ispezione è gratuita.'
-                  : before && !before.available
-                    ? (before.reason ??
-                      'Una capacità prima di interagire non è ancora disponibile.')
-                    : hero.inspiration < cost
-                      ? `Le carte attive richiedono ${cost} ispirazione prima di interagire.`
-                      : 'Questo eroe ha concluso le azioni disponibili.';
+    info.textContent =
+      sc.mainMission && m.capabilities.includes('journey-main-information')
+        ? 'Leggere e chiudere è gratuito. Tornate quando avete ciò che serve per proseguire.'
+        : !supported
+          ? sc.pack.manifest.clues?.fort.prefab === i.prefab
+            ? 'Il covo è individuato. L’interazione finale e la conclusione dell’avventura richiedono ancora i loro effetti. Ispezionare e annullare è gratuito; nessuna azione viene consumata.'
+            : 'Ispezionare e annullare è gratuito. Questo segnalino richiede effetti ancora in sviluppo.'
+          : a?.op === 'choice' && !option
+            ? 'Questo luogo attende ciò che serve per proseguire. Leggere e allontanarsi è gratuito; la Compagnia può tornare più tardi.'
+            : allowed
+              ? `${catalog?.heroes.find((h) => h.id === hero?.heroId)?.name.text ?? 'Eroe di turno'} · conferma: 1 azione${cost ? ` e ${cost} ispirazione richiesta dalle carte attive` : ``}. Movimenti del viaggio conservati: ${remaining}. Le prove e le scelte sono la continuazione dell’interazione.`
+              : sc.pending
+                ? 'Completa la richiesta dell’avventura. L’ispezione è gratuita.'
+                : !hero
+                  ? 'Inizia il turno di un eroe e raggiungi questa casella. L’ispezione è gratuita.'
+                  : hero.playerId !== player?.id
+                    ? 'Conferma dal posto del proprietario dell’eroe di turno.'
+                    : position?.spaceId !== space
+                      ? 'Raggiungi questa casella prima di confermare. L’ispezione è gratuita.'
+                      : before && !before.available
+                        ? (before.reason ??
+                          'Una capacità prima di interagire non è ancora disponibile.')
+                        : hero.inspiration < cost
+                          ? `Le carte attive richiedono ${cost} ispirazione prima di interagire.`
+                          : 'Questo eroe ha concluso le azioni disponibili.';
     if (!i.visible && dialog.open) dialog.close();
     refreshActions();
   }
