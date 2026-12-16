@@ -11,5 +11,5 @@ if not exist dist\host.mjs (
   pause
   exit /b 1
 )
-node dist\host.mjs
+node scripts\start-table.mjs
 pause
