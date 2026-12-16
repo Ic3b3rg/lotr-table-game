@@ -1,3 +1,4 @@
+import { investigation } from './fourth-opening';
 import type { State } from '../server/state';
 import { boonEnemyPositions } from '../server/physical-spatial';
 import type { ScenarioAction } from '../shared/scenario';
@@ -107,18 +108,20 @@ export function encounterProgram(state: State, action: ScenarioAction): Physical
     ];
   }
   invariant(
-    battlePhase(state) || state.mapGeneration?.status === 'frozen',
+    investigation(state) || battlePhase(state) || state.mapGeneration?.status === 'frozen',
     'Incontro senza realizzazione.',
   );
   const projection =
     state.mapGeneration?.status === 'frozen' ? state.mapGeneration.projection : undefined;
-  const darknessHeroes = battlePhase(state)
-    ? sourceDarknessHeroes(state)
-    : p.heroes.flatMap((h, n) => {
-        const position = state.journey!.heroes.find((j) => j.heroId === h.heroId)!;
-        const source = sc.spaceBindings.find((b) => b.id === position.spaceId)!.sourceId;
-        return projection!.spaces.find((s) => s.id === source)!.hasDarkness ? [n] : [];
-      });
+  const darknessHeroes = investigation(state)
+    ? []
+    : battlePhase(state)
+      ? sourceDarknessHeroes(state)
+      : p.heroes.flatMap((h, n) => {
+          const position = state.journey!.heroes.find((j) => j.heroId === h.heroId)!;
+          const source = sc.spaceBindings.find((b) => b.id === position.spaceId)!.sourceId;
+          return projection!.spaces.find((s) => s.id === source)!.hasDarkness ? [n] : [];
+        });
   return {
     profile: 'source-fronts-v1',
     ...(p.cycle?.interactionLookRules && (action.op === 'confirm' || action.op === 'choice')

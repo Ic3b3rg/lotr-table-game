@@ -297,6 +297,20 @@ export function allowScenarioPlay(state: State, command: Command) {
     (initialSourceCycle(state.physical.cycle) || !!journeyMain(state));
   if (sc.battle) {
     if (
+      sc.pack.manifest.battleStartup?.version === 'source-camp-departure-A4-v1' &&
+      sc.phase === 'action'
+    ) {
+      if (sc.enemies?.attempts.length && !sc.pending && !state.physical?.snapshot.active)
+        throw new ApiError(
+          409,
+          'INN_COMBAT_REQUIRED',
+          'La rissa è salvata. Restano da risolvere i nemici e le fiamme.',
+        );
+      if (command.type === 'INTERACT_SCENARIO' && !state.physical?.cycle?.pending) return;
+      if (sc.pending && command.type !== 'SCENARIO_INPUT')
+        throw new ApiError(409, 'SCENARIO_PENDING', 'Completa prima l’interazione.');
+    }
+    if (
       sc.phase === 'action' &&
       sc.pack.manifest.battleStartup?.version === 'source-camp-departure-A4-v1' &&
       ['BEGIN_SHADOW', 'CONFIRM_SHADOW_STEP', 'START_RALLY_SCOUT', 'END_RALLY'].includes(

@@ -118,7 +118,13 @@ export function scenarioMapView(session: Pick<Session, 'scenario' | 'journey' | 
           : [],
       },
       unexplored,
-      nodes: [],
+      nodes: sc.instances
+        .filter((i) => i.kind === 'encounter' && i.visible)
+        .map((i) => ({
+          instanceId: i.id,
+          spaceId: sc.spaceBindings.find((b) => b.sourceId === i.spaceId)!.id,
+          content: sc.pack.manifest.prefabs.find((p) => p.source === i.prefab)!,
+        })),
       groups,
       markers,
     };

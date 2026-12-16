@@ -287,12 +287,20 @@ export function physicalRequestData(
 ): Omit<ScenarioRequest, 'id' | 'fingerprint'> {
   const { action, instance } = sourceCursor(state, effect);
   const main = action.op === 'choice' ? journeyMain(state) : undefined;
-  const committed = main?.actor?.entryChoice;
-  const rangerChoice =
-    main?.cap.owners[0].definition === instance.definition &&
-    main?.actor?.instanceId === instance.id &&
-    main.actor.heroId === active.actorHeroId &&
-    main.actor.playerId === active.actorPlayerId &&
+  const cap = state.scenario!.pack.manifest.battleStartup;
+  const guest =
+    action.op === 'choice' &&
+    cap?.version === 'source-camp-departure-A4-v1' &&
+    cap.story.guests.some((g) => g.handler === instance.definition);
+  const actor = guest
+    ? state.scenario!.play?.attempts.find((a) => a.id === state.scenario!.play?.active)
+    : main?.actor;
+  const committed = actor?.entryChoice;
+  const committedChoice =
+    (guest || main?.cap.owners[0].definition === instance.definition) &&
+    actor?.instanceId === instance.id &&
+    actor.heroId === active.actorHeroId &&
+    actor.playerId === active.actorPlayerId &&
     committed?.state === effect.state &&
     committed.action === effect.action &&
     action.op === 'choice' &&
@@ -305,7 +313,7 @@ export function physicalRequestData(
       action.op === 'addItem' ||
       (action.op === 'awardTitle' && linkedDefinition(state.scenario!.pack, instance.definition)) ||
       (action.op === 'choice' &&
-        (rangerChoice ||
+        (committedChoice ||
           linkedDefinition(state.scenario!.pack, instance.definition) ||
           firstCombatDefinition(state.scenario!.pack, instance.definition))) ||
       (action.op === 'spawnRandom' && (action.trial || action.suffering)) ||

@@ -208,10 +208,47 @@ const FourthInstructionSchema = z.discriminatedUnion('op', [
   }),
   z.strictObject({ ...step, op: z.literal('previous-victory'), binding: anchor }),
 ]);
+const line = z.string().min(1).max(20000);
+const guest = z.strictObject({
+  handler: SourceSchema,
+  name: line,
+  prompt: line,
+  smallTalk: line,
+  reply: line,
+  question: line,
+  test: line,
+  pass: line,
+  fail: line,
+  statements: z.tuple([line, line, line]),
+});
+const investigationStory = z.strictObject({
+  guests: z.tuple([guest, guest, guest]),
+  others: line,
+  otherTest: line,
+  otherFail: line,
+  accuse: line,
+  confirm: line,
+  mistaken: line,
+  danger: line,
+  fire: line,
+  objective: line,
+  won: anchor,
+  victory: z.tuple([line, line]),
+  partial: line,
+  defeat: line,
+  next: z.strictObject({
+    source: SourceSchema,
+    modelHash: hash,
+    name: line,
+    location: line,
+    story: line,
+  }),
+});
 export const FourthDepartureSchema = CampDepartureCapabilitySchema.extend({
   version: z.literal('source-camp-departure-A4-v1'),
   target: CampDepartureCapabilitySchema.shape.target.extend({ id: z.literal(4) }),
   instructions: z.array(FourthInstructionSchema).length(22),
+  story: investigationStory,
   continuation: z.never().optional(),
   battleRounds: z.never().optional(),
   combat: z.never().optional(),

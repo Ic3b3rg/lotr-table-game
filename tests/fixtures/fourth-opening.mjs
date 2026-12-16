@@ -24,7 +24,11 @@ export function fourthBoardSource() {
   for (let n = 0; n < 7; n++)
     add('furniture-' + n, 'terrain', [1 + (n % 6) * 2, 1 + 2 * Math.floor(n / 6), 0]);
   for (let n = 0; n < 7; n++)
-    add('lead-' + n, 'search', [1 + (n % 6) * 2, 3 + 2 * Math.floor(n / 6), 0]);
+    add(
+      'lead-' + n,
+      'search',
+      [3, 5, 6].includes(n) ? [1, 3, 0] : [1 + (n % 6) * 2, 3 + 2 * Math.floor(n / 6), 0],
+    );
   for (let n = 0; n < 4; n++) add('danger-' + n, 'threat', [1 + n * 2, 3, 0]);
   for (let n = 0; n < 2; n++) add('extra-' + n, 'spawn', [1 + n * 2, 3, 0], n + 3);
   return s;
@@ -54,6 +58,40 @@ export function attachFourthOpening(departure, alternative = 'amber') {
     });
   Object.assign(s, {
     version: 'source-camp-departure-A4-v1',
+    story: {
+      guests: [4, 6, 7].map((n) => ({
+        handler: 'example.assets:' + (4200 + n),
+        name: 'Visitatore ' + n,
+        prompt: 'Parla con il visitatore ' + n,
+        smallTalk: 'Parla del tempo',
+        reply: 'Piove.',
+        question: 'Chiedi della ferita',
+        test: 'Prova personale',
+        pass: 'Vedi un segno.',
+        fail: 'Nessun segno.',
+        statements: ['Non so', 'La prima persona', 'La seconda persona'],
+      })),
+      others: 'Chiedi degli altri visitatori',
+      otherTest: 'Prova di gruppo',
+      otherFail: 'Ti notano.',
+      accuse: 'Accusa',
+      confirm: 'Vuoi accusare?',
+      mistaken: 'Non era la persona cercata.',
+      danger: 'Scoppia il caos.',
+      fire: 'Fiamme di prova',
+      objective: 'Salva la sala.',
+      won: 'innVictory',
+      victory: ['Hai trovato la risposta.', 'La sala è salva.'],
+      partial: 'Fuga',
+      defeat: 'Sconfitti',
+      next: {
+        source: 'example.assets:5900',
+        modelHash: hash('fifth'),
+        name: 'Quinta prova',
+        location: 'Al molo',
+        story: 'La barca parte.',
+      },
+    },
     board,
     boardFingerprint: board.artifactFingerprint,
     target: {

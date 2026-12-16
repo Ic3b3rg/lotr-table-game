@@ -1586,6 +1586,19 @@ export function scenarioView(sc: Scenario | null): ScenarioView | null {
     visible.globals = { ...visible.globals };
     delete visible.globals[opening.informant];
     delete visible.globals[opening.route];
+    const inn = publicPack.manifest.battleStartup;
+    if (inn?.version === 'source-camp-departure-A4-v1') {
+      // Inspection only needs the waiting state and the list of actions. Replies
+      // arrive in the pending message once the owner has earned the clue.
+      for (const guest of inn.story.guests) {
+        guest.reply = guest.pass = guest.fail = '—';
+        guest.statements = ['—', '—', '—'];
+      }
+      inn.story.victory = ['—', '—'];
+      inn.story.mistaken = inn.story.partial = inn.story.defeat = '—';
+      for (const d of publicPack.definitions)
+        d.states = d.states.filter((s) => s.index <= 1 && d.source !== inn.target.principal);
+    }
     const clue = publicPack.manifest.battleStartup!.instructions.find(
       (i) => i.op === 'previous-victory',
     );

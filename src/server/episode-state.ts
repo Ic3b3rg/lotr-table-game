@@ -212,6 +212,9 @@ export function activateEpisode(
     })),
   };
   physical.cycle = {
+    ...(fourth && source.fronts.interactionLook
+      ? { interactionLookRules: source.fronts.interactionLook.version }
+      : {}),
     version: state.schemaVersion === 37 ? 5 : prospective ? 4 : 3,
     seed: {
       departure: boundary,

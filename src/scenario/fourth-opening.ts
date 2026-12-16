@@ -1,3 +1,4 @@
+import { startBrawl } from './inn';
 import type { PhysicalProgram } from '../shared/physical';
 import { defeatedHeroes } from '../server/physical-defeat';
 import type { State } from '../server/state';
@@ -43,6 +44,22 @@ export function validateFourthOpening(s: FourthDeparture, board: BattleMapArtifa
       steps.length === order.length &&
       steps.every((step, n) => step.op === order[n]),
     'Allestimento della quarta avventura incompleto.',
+  );
+  const people = steps
+    .filter((i) => i.op === 'lead')
+    .filter((i) => i.kind === 'person')
+    .slice(1);
+  invariant(
+    s.story.guests.every((g, n) => g.handler === people[n]?.handler) &&
+      new Set([
+        first.informant,
+        first.route,
+        s.story.won,
+        'battleThreat',
+        'battleThreshold',
+        'battleLimit',
+      ]).size === 6,
+    'Identità degli ospiti o variabili della locanda non valide.',
   );
   const furniture = steps.filter((i) => i.op === 'furnish');
   const leads = steps.filter((i) => i.op === 'lead');
@@ -112,10 +129,16 @@ export function resolveInvestigationThreat(
   if (!first) return [];
   const sc = state.scenario!,
     { after } = investigationThreat(state);
-  invariant(after < 34, 'I nemici della rissa devono essere collocati.');
+
   sc.globals.battleThreat = after;
   const next = sc.threats[0]!;
   if (after < next.threshold) return [];
+  if (next.source === first.brawl) {
+    startBrawl(state);
+    sc.threats = [];
+    sc.globals.battleThreshold = 55;
+    return [];
+  }
   const defeated = defeatedHeroes(state);
   const heroes = state.physical!.heroes.flatMap((h, n) => (defeated.includes(h.heroId) ? [] : [n]));
   invariant(heroes.length > 0, 'Nessun eroe attivo.');

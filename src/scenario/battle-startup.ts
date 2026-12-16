@@ -1,3 +1,4 @@
+import { innPack, seatGuests } from './inn';
 import { SourceRandom } from '../map-generation/primitives';
 import { generateBattleDeployment } from './battle-deployment';
 import type { State } from '../server/state';
@@ -133,7 +134,8 @@ export function createBattleScenario(
       battleStartup: cap,
     },
   });
-  if (cap.battleRounds) pack = battleRoundsPack(cap, pack);
+  if (cap.version === 'source-camp-departure-A4-v1') pack = innPack(cap, pack, archived);
+  else if (cap.battleRounds) pack = battleRoundsPack(cap, pack);
   else if (cap.combat) {
     const prospective = battleCombatPack(cap, pack);
     pack = compileScenarioPack({
@@ -190,12 +192,13 @@ export function createBattleScenario(
         };
       }),
     ],
-    globals: cap.combat
-      ? {
-          ...Object.fromEntries(pack.globals.map((v) => [v.name, structuredClone(v.value)])),
-          ...structuredClone(campaign.sceneGlobals),
-        }
-      : structuredClone(campaign.sceneGlobals),
+    globals:
+      cap.combat || cap.target.id === 4
+        ? {
+            ...Object.fromEntries(pack.globals.map((v) => [v.name, structuredClone(v.value)])),
+            ...structuredClone(campaign.sceneGlobals),
+          }
+        : structuredClone(campaign.sceneGlobals),
     tiles: [{ source: cap.target.model, visible: false, explored: false }],
     spaceBindings: g.bindings,
     tasks: [],
@@ -209,7 +212,7 @@ export function createBattleScenario(
     initialInspiration: campaign.heroes.map((h) => ({ heroId: h.heroId, value: 0 })),
     messageLog: [],
     handoffCount: 0,
-    ...(cap.combat
+    ...(cap.combat || cap.target.id === 4
       ? {
           play: { lore, active: null, attempts: [], tests: [] },
         }
@@ -637,6 +640,8 @@ export function answerBattleStartup(
     if (command.input.kind !== 'ack')
       throw new ApiError(409, 'SCENARIO_INPUT_REQUIRED', 'Conferma il passaggio corrente.');
     if (q.kind === 'handoff') {
+      const cap = sc.pack.manifest.battleStartup!;
+      if (cap.version === 'source-camp-departure-A4-v1') seatGuests(sc, cap);
       sc.phase = 'action';
       sc.handoffCount = 1;
       state.round = structuredClone(state.physical!.cycle!.seed.round);

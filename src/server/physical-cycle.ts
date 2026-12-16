@@ -36,11 +36,7 @@ import { beginHeroFailure, advanceConclusion } from '../scenario/conclusion';
 import type { LastStandArtifact } from '../physical-resolution/last-stand-program';
 import { syncPhysicalDefeat, defeatedHeroes } from './physical-defeat';
 import { liveGroupRules } from '../scenario/live-groups';
-import {
-  investigation,
-  investigationThreat,
-  resolveInvestigationThreat,
-} from '../scenario/fourth-opening';
+import { investigation, resolveInvestigationThreat } from '../scenario/fourth-opening';
 import { battleCombat, battleDarknessHeroes } from '../scenario/battle-combat';
 import { requiresProvocation } from '../scenario/deployment';
 import { EncounterIntentSchema } from '../shared/scenario';
@@ -626,7 +622,9 @@ function executeIntent(
   } else if (c.type === 'BEGIN_SHADOW') {
     if (round.phase !== 'action' || round.activeHeroId || round.heroes.some((h) => !h.turnEnded))
       fail('TURNS_PENDING', 'Tutti gli eroi devono concludere il turno.');
-    if (state.scenario!.rounds) {
+    if (investigation(state) && beginHeroFailure(state, 'shadow-start', record.requestId)) {
+      advanceConclusion(state);
+    } else if (state.scenario!.rounds) {
       const started = beginSourceShadow(state, record.requestId, record.shadowEntropy);
       if (started) {
         if (state.scenario!.pack.manifest.combat?.source.shadow) continueActivations(state, record);
@@ -635,9 +633,6 @@ function executeIntent(
     } else {
       round.phase = 'shadow';
       if (investigation(state)) {
-        const { after } = investigationThreat(state);
-        if (after >= 34)
-          fail('BRAWL_PENDING', 'La soglia 34 richiede la rissa. La minaccia non è aumentata.');
         round.shadowStep = 'threat';
       } else round.shadowStep = 'enemies';
     }

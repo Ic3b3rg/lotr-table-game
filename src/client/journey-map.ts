@@ -270,9 +270,14 @@ export function createJourneyMap(sync: () => Promise<void>) {
           );
           tokens.replaceChildren(
             ...(view?.nodes ?? []).map((n) => {
+              const cap = session.scenario?.pack.manifest.battleStartup;
+              const guest =
+                cap?.version === 'source-camp-departure-A4-v1'
+                  ? cap.story.guests.find((g) => g.handler === n.content.fsmSource)
+                  : undefined;
               const b = text(
                 'button',
-                `${n.content.nodeType === 'person' ? 'Persona' : n.content.nodeType === 'threat' ? 'Minaccia' : 'Ricerca'} · ${visibleDefinition.spaces.find((s) => s.id === n.spaceId)!.label}`,
+                `${guest?.name ?? (n.content.nodeType === 'person' ? 'Persona' : n.content.nodeType === 'threat' ? 'Minaccia' : 'Ricerca')} · ${visibleDefinition.spaces.find((s) => s.id === n.spaceId)!.label}`,
                 'map-node',
               ) as HTMLButtonElement;
               b.type = 'button';
