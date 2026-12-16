@@ -134,6 +134,28 @@ test('third camp starts the fourth adventure and preserves three earlier outcome
         [4, 4, 4],
       );
       assert.equal(view.scenario.play.lore, ready.scenario.play.lore + 3 + c.bonusLore);
+      const balances = structuredClone(c.campaign.training.balances);
+      await ok(scenarioInput(path.host, path.player, { kind: 'camp-prepare' }));
+      for (const actor of path.actors) {
+        const preparing = await readSession(path.host);
+        const hero = preparing.preparation.heroes.find((h) => h.playerId === actor.body.player.id);
+        const row = preparing.scenario.conclusion.campaign.preparation.heroes.find(
+          (h) => h.heroId === hero.heroId,
+        );
+        await ok(
+          scenarioInput(path.host, actor, {
+            kind: 'camp-confirm',
+            heroId: hero.heroId,
+            summaryHash: row.summaryHash,
+          }),
+        );
+      }
+      const confirmed = await readSession(path.host);
+      const campaign = confirmed.scenario.conclusion.campaign;
+      assert.deepEqual(campaign.training.balances, balances);
+      assert.ok(campaign.preparation.heroes.every((h) => h.confirmedRevision !== null));
+      assert.equal(confirmed.campDeparture.available, false);
+      assert.equal(confirmed.scenario.conclusion.campEntryCount, 1);
     } else {
       assert.ok(!view.scenario.conclusion);
       assert.equal(view.scenario.battle.placements.filter((p) => p.kind === 'threat').length, 5);

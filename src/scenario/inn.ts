@@ -1,3 +1,6 @@
+import { validateCampCapability } from './camp-capability';
+import { validateCampItemsCapability } from './camp-items-capability';
+import { validateCampPreparationCapability } from './camp-preparation-capability';
 import type { BattleDeparture } from '../shared/camp-departure';
 import {
   ScenarioDefinitionSchema,
@@ -466,7 +469,7 @@ export function innPack(cap: Inn, base: ScenarioPack, archived: Scenario, heroes
       capabilities: ['investigation'],
     });
   }
-  return ScenarioPackSchema.parse({
+  const pack = ScenarioPackSchema.parse({
     ...base,
     globals: [
       { name: story.won, type: 'bool', value: false },
@@ -517,6 +520,31 @@ export function innPack(cap: Inn, base: ScenarioPack, archived: Scenario, heroes
       },
     },
   });
+  if (cap.carryCamp) {
+    // Reuse the company's verified catalogs. Only their link to the current
+    // conclusion changes. Earlier saves must rebuild the exact old pack.
+    const { campSkills, campItems, campPreparation } = archived.pack.manifest;
+    invariant(
+      campSkills &&
+        campItems &&
+        campPreparation &&
+        digest(campPreparation) === cap.preparationHash &&
+        campPreparation.catalogFingerprint === cap.catalogHash,
+      'Mancano i materiali del campo precedente.',
+    );
+    const failureFingerprint = digest(pack.manifest.failure);
+    pack.manifest.campSkills = { ...campSkills, failureFingerprint };
+    pack.manifest.campItems = { ...campItems, failureFingerprint };
+    pack.manifest.campPreparation = {
+      ...campPreparation,
+      skillsFingerprint: digest(pack.manifest.campSkills),
+      itemsFingerprint: digest(pack.manifest.campItems),
+    };
+    validateCampCapability(pack);
+    validateCampItemsCapability(pack);
+    validateCampPreparationCapability(pack);
+  }
+  return pack;
 }
 
 export function seatGuests(sc: Scenario, cap: Inn, fires = false) {

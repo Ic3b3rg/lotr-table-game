@@ -1,3 +1,4 @@
+import { campRoster } from './camp-roster';
 import { generateCampJourney } from './camp-journey-map';
 import type { State } from './state';
 import type { CampDepartureInput, JourneyDepartureCapability } from '../shared/camp-departure';
@@ -37,38 +38,12 @@ export function activateJourneyEpisode(
   const checked = validateJourneyDepartureSource(cap),
     archived = archiveDomain(state),
     campaign = archived.scenario!.conclusion!.campaign!,
-    weakness = new Set(
-      cap.deckCatalog.cards.filter((c) => c.kind === 'weakness').flatMap((c) => c.copies),
-    ),
     sourceFingerprint = digest(cap),
     archiveFingerprint = digest(archived),
     archives = [...structuredClone(state.episodes), archived],
     chainFingerprint = digest(archives),
     id = cycleUUID({ kind: 'episode3', chainFingerprint, sourceFingerprint, entropy });
-  const preparation: NonNullable<State['preparation']> = {
-    status: 'prepared',
-    episode: {
-      version: 'camp-departure-v1',
-      sourceFingerprint,
-      skills: structuredClone(cap.campaignSkills),
-      heroes: decks.materialized.heroes.map((h) => ({
-        heroId: h.heroId,
-        accessory: deckSource.choices.find((c) => c.heroId === h.heroId)!.accessory,
-        copies: [...h.prepared, ...h.deck].filter((c) => !weakness.has(c)),
-      })),
-    },
-    weaknessDeck: [...decks.materialized.weaknessPool.reserve].reverse(),
-    heroes: decks.materialized.heroes.map((h) => ({
-      heroId: h.heroId,
-      playerId: h.playerId,
-      roleId: h.roleId,
-      itemCopies: [...campaign.heroes.find((c) => c.heroId === h.heroId)!.itemCopies],
-      inspiration: 0,
-      prepared: [...h.prepared],
-      deck: [...h.deck].reverse(),
-      discard: [],
-    })),
-  };
+  const preparation = campRoster(cap, sourceFingerprint, campaign, decks, deckSource);
   const originPreparation = structuredClone(preparation),
     generator = checked.generator;
   const { projection, startSpaceId, startSpaceIndex, seed, maximum } = generateCampJourney(

@@ -1,3 +1,4 @@
+import { supportsCamp } from './camp-capability';
 import type { Catalog } from '../shared/catalog';
 import type { ScenarioPack } from '../shared/scenario';
 import { digest } from '../map-freeze/hash';
@@ -10,11 +11,7 @@ export function validateCampPreparationCapability(pack: ScenarioPack) {
     items = pack.manifest.campItems;
   const unique = (values: unknown[]) => new Set(values).size === values.length;
   invariant(
-    (pack.manifest.scope === 'original-encounter-v1' ||
-      (pack.manifest.scope === 'battle-combat-v1' &&
-        pack.manifest.battleStartup?.continuation !== undefined &&
-        digest(pack.manifest.campDeparture) ===
-          digest(pack.manifest.battleStartup.continuation))) &&
+    supportsCamp(pack) &&
       skills &&
       items &&
       cap.skillsFingerprint === digest(skills) &&

@@ -267,6 +267,7 @@ const investigationStory = z.strictObject({
 });
 export const FourthDepartureSchema = CampDepartureCapabilitySchema.extend({
   version: z.literal('source-camp-departure-A4-v1'),
+  carryCamp: z.literal(true).optional(),
   target: CampDepartureCapabilitySchema.shape.target.extend({ id: z.literal(4) }),
   instructions: z.array(FourthInstructionSchema).length(22),
   story: investigationStory,

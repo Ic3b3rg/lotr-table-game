@@ -1,3 +1,4 @@
+import { campRoster } from './camp-roster';
 import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import { StateSchema, EpisodeArchiveSchema, type State, type EpisodeArchive } from './state';
@@ -92,33 +93,7 @@ export function activateEpisode(
     archived.physical!.snapshot.lastStand?.selections.filter((s) => s.outcome === 'fail').length ??
       0,
   );
-  const weakness = new Set(
-    cap.deckCatalog.cards.filter((c) => c.kind === 'weakness').flatMap((c) => c.copies),
-  );
-  const preparation: NonNullable<State['preparation']> = {
-    status: 'prepared',
-    episode: {
-      version: 'camp-departure-v1',
-      sourceFingerprint,
-      skills: structuredClone(cap.campaignSkills),
-      heroes: decks.materialized.heroes.map((h) => ({
-        heroId: h.heroId,
-        accessory: source.deckSource.choices.find((c) => c.heroId === h.heroId)!.accessory,
-        copies: [...h.prepared, ...h.deck].filter((c) => !weakness.has(c)),
-      })),
-    },
-    weaknessDeck: [...decks.materialized.weaknessPool.reserve].reverse(),
-    heroes: decks.materialized.heroes.map((h) => ({
-      heroId: h.heroId,
-      playerId: h.playerId,
-      roleId: h.roleId,
-      itemCopies: [...campaign.heroes.find((c) => c.heroId === h.heroId)!.itemCopies],
-      inspiration: 0,
-      prepared: [...h.prepared],
-      deck: [...h.deck].reverse(),
-      discard: [],
-    })),
-  };
+  const preparation = campRoster(cap, sourceFingerprint, campaign, decks, source.deckSource);
   const journey = {
     id,
     definition: geometry.definition,

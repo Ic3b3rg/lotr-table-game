@@ -20,3 +20,4 @@ export { generateBattleDeployment } from './battle-deployment';
 export { parseFixedJourney, bindFixedJourney } from './fixed-journey';
 export { fifthOpening } from './fifth-opening';
 export { startScepters, collectScepter, tryScepter, scepterInventory } from './fifth-scepters';
+export { prepareFifthJourney } from '../server/fifth-journey';
