@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { startHost } from './host-helper.mjs';
 import { readBackup, readSession } from './battle-combat-helper.mjs';
 
-test('phase backup transport accepts a bounded 5 MiB JSON body while ordinary commands retain 4 MiB and 17 MiB restores fail unchanged', async (t) => {
+test('campaign restore accepts 20 MiB, keeps the 4 MiB command limit and refuses more than 48 MiB without mutation', async (t) => {
   const host = await startHost();
   t.after(() => host.dispose());
   const original = await readBackup(host),
@@ -20,7 +20,7 @@ test('phase backup transport accepts a bounded 5 MiB JSON body while ordinary co
       headers: { 'content-type': 'application/json', connection: 'close' },
       body,
     });
-  const accepted = await send('/api/restores', ' '.repeat(5 * 1024 * 1024) + restore);
+  const accepted = await send('/api/restores', ' '.repeat(20 * 1024 * 1024) + restore);
   assert.equal(accepted.status, 200);
   const after = (await readBackup(host)).payload,
     expected = structuredClone(original.payload);
@@ -30,7 +30,7 @@ test('phase backup transport accepts a bounded 5 MiB JSON body while ordinary co
   assert.equal(command.status, 413);
   assert.equal((await command.json()).error.code, 'TOO_LARGE');
   assert.deepEqual((await readBackup(host)).payload, after);
-  const oversized = await send('/api/restores', ' '.repeat(17 * 1024 * 1024) + restore);
+  const oversized = await send('/api/restores', ' '.repeat(49 * 1024 * 1024) + restore);
   assert.equal(oversized.status, 413);
   assert.equal((await oversized.json()).error.code, 'TOO_LARGE');
   assert.deepEqual((await readBackup(host)).payload, after);

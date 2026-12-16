@@ -144,6 +144,10 @@ export class Store {
     return structuredClone(this.validated().state);
   }
 
+  catalog() {
+    return structuredClone(this.validated().state.content);
+  }
+
   // Auth and LAN routing need only the table and seat identities. Never expose
   // a mutable reference to the proof, or compute a map for each image request.
   identities() {

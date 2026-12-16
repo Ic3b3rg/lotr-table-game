@@ -32,6 +32,10 @@ test('validated Store reads are isolated and revalidate any persisted state or r
     identities = store.identities();
   assert.equal(JSON.parse(session).revision, original.revision);
   assert.deepEqual(Object.keys(identities.players[0]).sort(), ['id', 'name']);
+  const catalog = store.catalog();
+  assert.deepEqual(catalog, original.content);
+  catalog.label = 'changed';
+  assert.deepEqual(store.catalog(), original.content);
   identities.players[0].name = 'changed';
   assert.equal(store.identities().players[0].name, original.players[0].name);
   again.preparation.heroes[0].inspiration = 99;

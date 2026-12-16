@@ -259,6 +259,11 @@ type Proof = { work: State; receipts: Receipt[] };
 const proofs = new Map<string, { records: string; value: Proof }>();
 /** Both epochs are replayed from frozen sources, never from mutually agreeing output hashes. */
 export function replayEpisode(state: State, cycle: CycleState): Proof {
+  return episodeProof(state, cycle, true);
+}
+
+// Validators only read the proof. Only a new command needs a mutable copy.
+function episodeProof(state: State, cycle: CycleState, mutable = false): Proof {
   invariant(
     (cycle.version === 5) === (state.schemaVersion === 37) &&
       (cycle.version === 3 || cycle.version === 4 || cycle.version === 5) &&
@@ -285,9 +290,11 @@ export function replayEpisode(state: State, cycle: CycleState): Proof {
     proof &&
     proof.value.receipts.length <= cycle.records.length &&
     proof.records === digest(cycle.records.slice(0, proof.value.receipts.length))
-  )
+  ) {
+    if (proof.value.receipts.length === cycle.records.length)
+      return mutable ? structuredClone(proof.value) : proof.value;
     result = structuredClone(proof.value);
-  else {
+  } else {
     const work = archivedState(state);
     if (b.version === 'camp-departure-v2') work.generation = b.generation;
     StateSchema.parse(work);
@@ -371,7 +378,7 @@ const keys = [
 export function applyEpisodeDomain(state: State, work: State) {
   for (const key of keys) {
     if (work[key] === undefined) delete state[key];
-    else Object.assign(state, { [key]: structuredClone(work[key]) });
+    else Object.assign(state, { [key]: work[key] });
   }
 }
 export function validateEpisodeState(state: State) {
@@ -391,7 +398,7 @@ export function validateEpisodeState(state: State) {
     );
     return;
   }
-  const { work } = replayEpisode(state, cycle);
+  const { work } = episodeProof(state, cycle);
   for (const key of keys)
     invariant(
       digest(work[key] ?? null) === digest(state[key] ?? null),
@@ -436,7 +443,7 @@ export function validateEpisodeReceipts(
       digest(stored.receipt) === digest(boundaryReceipt(b)),
     'Ricevuta del confine episodio incoerente.',
   );
-  const { receipts } = replayEpisode(state, cycle),
+  const { receipts } = episodeProof(state, cycle),
     active = commands.filter((c) => c.receipt.appliedRevision > b.expectedRevision + 1);
   invariant(active.length === cycle.records.length, 'Ricevute episodio2 incomplete.');
   cycle.records.forEach((r, n) => {

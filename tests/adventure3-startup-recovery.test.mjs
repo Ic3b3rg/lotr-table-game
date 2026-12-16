@@ -40,6 +40,12 @@ test('A3 linear chain survives COMMIT SIGKILL, pending owners, packless restore 
   const previous = original.payload.state;
   assert.equal(previous.schemaVersion, 36);
   runtime.validateEpisodeState(previous);
+  const mutable = runtime.replayEpisode(previous, previous.physical.cycle);
+  mutable.work.episodes[0].revision++;
+  mutable.work.scenario.globals = {};
+  mutable.receipts.length = 0;
+  runtime.validateEpisodeState(previous);
+  runtime.validateEpisodeReceipts(previous, original.payload.commands);
   assert.throws(
     () => runtime.validateEpisodeState({ ...previous, schemaVersion: 37 }),
     /Origine episodio2/,

@@ -1,5 +1,5 @@
 // Restore transport is bounded separately from ordinary command bodies.
-export const MAX_BACKUP_BYTES = 16 * 1024 * 1024;
+export const MAX_BACKUP_BYTES = 48 * 1024 * 1024;
 import {
   CampDepartureInputSchema,
   CampDepartureOfferSchema,

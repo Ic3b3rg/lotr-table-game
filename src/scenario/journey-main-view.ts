@@ -46,7 +46,8 @@ export function journeyMainView(state: State, actorPlayerId: string | null) {
   // Opening Scouts precede the placement of heroes. Privacy starts at departure.
   const map = state.journey ? scenarioMapView(state) : null;
   invariant(!state.journey || map, 'Mappa principale assente.');
-  const clean = structuredClone(sc);
+  const { pack, ...rest } = sc;
+  const clean = { ...structuredClone(rest), pack };
   clean.completedSetup = clean.completedSetup.filter(
     (c) =>
       c.kind !== 'scout' ||

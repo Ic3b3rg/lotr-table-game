@@ -54,7 +54,7 @@ concurrency 4. Build, TypeScript, formatter, diff, source/privacy review and exa
 tracked/dist sets are recorded separately. The noncircular private manifest and
 report retain the frozen HEAD, literal test footer, actual npm/driver/exec exits,
 before/after/current pins, failures and any coverage or input-recording gaps.
-Ordinary requests remain bounded at 4 MiB and restores at 16 MiB.
+The original restore budget was 16 MiB. The campaign check below supersedes it.
 
 Task 1 is blocked at the final gate. The sole frozen canonical at `15f92a0`
 reported 1221 passes and 5 failures out of 1226 tests. A narrow post-canonical
@@ -112,3 +112,19 @@ table policy. We have no publisher ruling for that edge case.
   server separates their session projections. The personal table delivered
   with #153 ends at the second camp. None of these synthetic runs extends its
   frozen content or demonstrates a full original campaign.
+
+## Campaign restore and opening checks
+
+A three-seat digital session produced a 19,977,486-byte backup at revision 190
+immediately after the first camp. This exceeded the previous import limit. The
+client and host now accept backup files up to 48 MiB. The host allows another
+4 KiB for the restore envelope. Ordinary commands retain the 4 MiB limit.
+A separate empty host restored that file without local packs. Re-export matched
+the saved payload including 185 receipts, except for the expected generation,
+revision and timestamp changes. The small synthetic histories keep their
+existing size assertions.
+
+An isolated third-adventure startup using local materials checked the three
+opening Scouts before hero placement. Each owner received three options. The
+shared view and both other seats received none. The complete programs and map
+projection stayed on the host. This check covers the opening only.

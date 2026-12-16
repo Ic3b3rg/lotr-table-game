@@ -1464,9 +1464,8 @@ export function scenarioView(sc: Scenario | null): ScenarioView | null {
             : {}),
         },
       });
-    const { rounds: _rounds, ...withoutRounds } = sc;
-    const clean = structuredClone(withoutRounds);
-    clean.pack = legacyPack;
+    const { rounds: _rounds, pack: _pack, ...withoutRounds } = sc;
+    const clean = { ...structuredClone(withoutRounds), pack: legacyPack };
     clean.instances = clean.instances
       .filter((i) => i.kind === 'principal')
       .map((i) => ({ ...i, variables: {}, started: [], completed: [] }));

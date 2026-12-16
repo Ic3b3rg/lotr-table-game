@@ -110,8 +110,7 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'application/pdf' });
       return res.end(document);
     }
-    if (req.method === 'GET' && url.pathname === '/api/catalog')
-      return json(res, store.read().content);
+    if (req.method === 'GET' && url.pathname === '/api/catalog') return json(res, store.catalog());
     if (req.method === 'GET' && url.pathname === '/api/map-generation-plan')
       return json(res, store.generator.offer(store.read()));
     if (req.method === 'GET' && url.pathname === '/api/scenario-plan')
@@ -130,7 +129,7 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname.startsWith('/api/content/')) {
       const asset = catalogAsset(
-        store.read().content,
+        store.catalog(),
         url.pathname.slice('/api/content/'.length),
         process.env.LOTR_CONTENT_PACK ?? join(dataDirectory(), 'catalog.json'),
       );

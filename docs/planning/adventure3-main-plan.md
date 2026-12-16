@@ -21,5 +21,6 @@ in the provided checkout, without remote writes or other workers.
    one changed-product canonical `npm test` alone with concurrency 4. Preserve
    failures and actual exits; publish verification and a private hashed manifest.
 
-Keep the 4 MiB command and 16 MiB restore bounds. All positive gameplay, quantities
-and geometry remain explicitly invented; private original source stays ignored.
+Keep the 4 MiB command bound. An actual second-adventure export exceeded the
+initial 16 MiB allowance. Use a separate 48 MiB restore bound and retain the
+small fixture size regressions. Keep owner-provided materials out of Git.
