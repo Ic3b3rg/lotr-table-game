@@ -34,7 +34,7 @@ export function archiveDomain(state: State): EpisodeArchive {
 }
 export function archivedState(state: State): State {
   invariant(
-    state.episodes && state.episodes.length >= 1 && state.episodes.length <= 2,
+    state.episodes && state.episodes.length >= 1 && state.episodes.length <= 3,
     'Episodio archiviato assente.',
   );
   const work = { ...state };
@@ -54,7 +54,7 @@ export function activateEpisode(
   seed: string,
   decks: CampDeckArtifact,
 ) {
-  if (source.s.version !== 'source-camp-departure-v1')
+  if ('generator' in source.s)
     return activateJourneyEpisode(
       state,
       actor,
@@ -65,14 +65,19 @@ export function activateEpisode(
       decks,
       source.deckSource,
     );
-  const prospective = source.s.continuation !== undefined;
+  const fourth = source.s.target.id === 4;
+  const prospective = fourth || source.s.continuation !== undefined;
   const archived = archiveDomain(state),
     cap = source.s,
     c = archived.scenario!.conclusion!,
     campaign = c.campaign!,
     sourceFingerprint = digest(cap),
     archiveFingerprint = digest(archived);
-  const id = cycleUUID({ kind: 'episode2', archiveFingerprint, sourceFingerprint, seed });
+  const archives = [...(state.episodes ?? []), archived];
+  const chainFingerprint = prospective ? digest(archives) : undefined;
+  const id = fourth
+    ? cycleUUID({ kind: 'episode4', chainFingerprint, sourceFingerprint, seed })
+    : cycleUUID({ kind: 'episode2', archiveFingerprint, sourceFingerprint, seed });
   const balances = structuredClone(campaign.training!);
   for (const h of campaign.heroes)
     if (!balances.balances.some((b) => b.heroId === h.heroId && b.roleId === h.roleId))
@@ -152,13 +157,13 @@ export function activateEpisode(
     ? {
         ...legacyReceipt,
         version: 'camp-departure-v2' as const,
-        episodeNumber: 2 as const,
-        chainFingerprint: digest([archived]),
+        episodeNumber: cap.target.id,
+        chainFingerprint: chainFingerprint!,
       }
     : legacyReceipt;
   const boundary: EpisodeBoundary = EpisodeBoundarySchema.parse({
     version: prospective ? 'camp-departure-v2' : 'camp-departure-v1',
-    ...(prospective ? { generation: state.generation, chainFingerprint: digest([archived]) } : {}),
+    ...(prospective ? { generation: state.generation, chainFingerprint } : {}),
     ...actor,
     expectedRevision: state.revision,
     input: structuredClone(input),
@@ -179,7 +184,7 @@ export function activateEpisode(
       playerId: h.playerId,
       spaceId: journey.definition.startSpaceId,
     })),
-    digest({ stream: 'episode2-physical-v1', seed }),
+    digest({ stream: fourth ? 'episode4-physical-v1' : 'episode2-physical-v1', seed }),
     old.rawSha256,
     {
       artifact: source.fronts,
@@ -219,7 +224,7 @@ export function activateEpisode(
     pending: null,
   };
   Object.assign(state, {
-    episodes: [archived],
+    episodes: archives,
     scenario,
     physical,
     preparation,
@@ -273,6 +278,7 @@ function episodeProof(state: State, cycle: CycleState, mutable = false): Proof {
         ? state.episodes.length === 1 && cycle.seed.departure.version === 'camp-departure-v1'
         : cycle.seed.departure.version === 'camp-departure-v2' &&
           state.episodes.length === cycle.seed.departure.receipt.episodeNumber - 1 &&
+          (state.episodes.length < 3 || cycle.version === 5) &&
           digest(state.episodes) === cycle.seed.departure.chainFingerprint),
     'Origine episodio2 mancante.',
   );

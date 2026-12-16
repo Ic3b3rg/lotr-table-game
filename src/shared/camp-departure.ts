@@ -177,8 +177,50 @@ export const JourneyRecipeSchema = z.discriminatedUnion('version', [
   JourneyDepartureCapabilitySchema,
   JourneyMainDepartureCapabilitySchema,
 ]);
+const FourthInstructionSchema = z.discriminatedUnion('op', [
+  ...BattleInstructionSchema.options,
+  z.strictObject({
+    ...step,
+    op: z.literal('investigation'),
+    threshold: SourceSchema,
+    informant: anchor,
+    route: anchor,
+  }),
+  z.strictObject({
+    ...step,
+    op: z.literal('furnish'),
+    anchors: z.array(anchor).min(2).max(4),
+    kinds: z
+      .array(z.enum(['statue', 'bush', 'wall', 'fire', 'table', 'barrels']))
+      .min(2)
+      .max(4),
+  }),
+  z.strictObject({ ...step, op: z.literal('welcome') }),
+  z.strictObject({
+    ...step,
+    op: z.literal('lead'),
+    anchor,
+    kind: z.enum(['search', 'person']),
+    node: SourceSchema,
+    handler: SourceSchema,
+  }),
+  z.strictObject({ ...step, op: z.literal('previous-victory'), binding: anchor }),
+]);
+export const FourthDepartureSchema = CampDepartureCapabilitySchema.extend({
+  version: z.literal('source-camp-departure-A4-v1'),
+  target: CampDepartureCapabilitySchema.shape.target.extend({ id: z.literal(4) }),
+  instructions: z.array(FourthInstructionSchema).length(22),
+  continuation: z.never().optional(),
+  battleRounds: z.never().optional(),
+  combat: z.never().optional(),
+});
+export const BattleDepartureSchema = z.discriminatedUnion('version', [
+  CampDepartureCapabilitySchema,
+  FourthDepartureSchema,
+]);
 export const DepartureCapabilitySchema = z.discriminatedUnion('version', [
   CampDepartureCapabilitySchema,
+  FourthDepartureSchema,
   JourneyDepartureCapabilitySchema,
   JourneyMainDepartureCapabilitySchema,
 ]);
@@ -210,7 +252,7 @@ export const CampDepartureReceiptSchema = z.discriminatedUnion('version', [
   LegacyDepartureReceiptSchema,
   LegacyDepartureReceiptSchema.extend({
     version: z.literal('camp-departure-v2'),
-    episodeNumber: z.union([z.literal(2), z.literal(3)]),
+    episodeNumber: z.union([z.literal(2), z.literal(3), z.literal(4)]),
     chainFingerprint: hash,
   }),
 ]);
@@ -238,9 +280,9 @@ export const EpisodeBoundarySchema = z.discriminatedUnion('version', [
 ]);
 export const BattleStartupStateSchema = z.strictObject({
   version: z.literal('source-battle-startup-v1'),
-  cursor: z.int().nonnegative().max(20),
+  cursor: z.int().nonnegative().max(22),
   runId: z.uuid().nullable(),
-  runKey: z.enum(['initial', 'scout', 'loss', 'after-setup']).nullable(),
+  runKey: z.enum(['initial', 'scout', 'loss', 'after-setup', 'welcome']).nullable(),
   initialized: z.boolean(),
   afterSetup: z.boolean(),
   presentation: z.int().min(0).max(100),
@@ -249,10 +291,22 @@ export const BattleStartupStateSchema = z.strictObject({
     .array(
       z.strictObject({
         anchor,
-        kind: z.enum(['hero', 'bush', 'wall', 'fire', 'rock', 'threat', 'search']),
+        kind: z.enum([
+          'hero',
+          'bush',
+          'wall',
+          'fire',
+          'rock',
+          'threat',
+          'search',
+          'statue',
+          'barrels',
+          'table',
+          'person',
+        ]),
       }),
     )
-    .max(20),
+    .max(22),
   sourceFingerprint: hash,
   campaign: z.strictObject({
     lore: z.int().nonnegative(),
@@ -325,4 +379,5 @@ export type CampDepartureInput = z.infer<typeof CampDepartureInputSchema>;
 export type CampDepartureOffer = z.infer<typeof CampDepartureOfferSchema>;
 export type CampDepartureReceipt = z.infer<typeof CampDepartureReceiptSchema>;
 export type EpisodeBoundary = z.infer<typeof EpisodeBoundarySchema>;
-export type BattleInstruction = z.infer<typeof BattleInstructionSchema>;
+export type BattleInstruction = z.infer<typeof FourthInstructionSchema>;
+export type BattleDeparture = z.infer<typeof BattleDepartureSchema>;

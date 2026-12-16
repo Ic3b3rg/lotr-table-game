@@ -89,7 +89,10 @@ export async function drainPhase(r, { pause = () => false, onBoundary = async ()
       s = await readSession(r.host);
     }
     // Main Scout instructions are personal. Use the actual deciding owner's view.
-    if (s.scenario?.mainMission && s.physical?.active?.mode === 'scout') {
+    if (
+      (s.scenario?.mainMission || s.scenario?.pack.identity.adventureId === 4) &&
+      s.physical?.active?.mode === 'scout'
+    ) {
       const actor = r.actors.find((a) => a.body.player.id === s.physical.active.actorPlayerId);
       s = await (await r.host.request('/api/session', undefined, actor.cookie)).json();
     }

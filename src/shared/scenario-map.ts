@@ -79,12 +79,16 @@ export function scenarioMapView(session: Pick<Session, 'scenario' | 'journey' | 
           kind:
             p.kind === 'threat'
               ? ('threat' as const)
-              : p.kind === 'search'
+              : p.kind === 'search' || p.kind === 'person'
                 ? ('search' as const)
                 : ('terrain' as const),
           label: (
             {
               bush: 'Cespuglio',
+              statue: 'Statua',
+              table: 'Tavolo',
+              barrels: 'Barili',
+              person: 'Persona',
               fire: 'Fuoco',
               rock: 'Roccia',
               threat: 'Minaccia',

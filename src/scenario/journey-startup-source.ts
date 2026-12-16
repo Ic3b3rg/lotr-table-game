@@ -67,7 +67,11 @@ export function validateJourneyDepartureSource(raw: unknown) {
   );
   invariant(
     new Set(s.heroIds).size === s.heroIds.length &&
-      !pack.manifest.campDeparture &&
+      (!pack.manifest.campDeparture ||
+        (main &&
+          pack.manifest.campDeparture.target.id === 4 &&
+          pack.manifest.campDeparture.catalogHash === s.catalogHash &&
+          pack.manifest.campDeparture.preparationHash === digest(pack.manifest.campPreparation))) &&
       !pack.manifest.battleStartup &&
       (main
         ? !!pack.manifest.failure && !!pack.manifest.playablePrefabs?.length

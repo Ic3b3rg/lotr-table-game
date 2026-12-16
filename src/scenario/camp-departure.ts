@@ -1,10 +1,11 @@
+import { validateFourthOpening } from './fourth-opening';
 import type { BoonArtifact } from '../shared/boons';
 import type { ScenarioPack } from '../shared/scenario';
 import { validateBoonArtifact } from '../physical-resolution/boon-program';
 import type { State } from '../server/state';
 import type { CampDeckSource } from '../camp-decks/model';
 import {
-  CampDepartureCapabilitySchema,
+  BattleDepartureSchema,
   CampDepartureInputSchema,
   type CampDepartureOffer,
   type CampDepartureInput,
@@ -50,7 +51,7 @@ function compileDepartureSource(raw: unknown) {
     (raw.version === 'source-camp-departure-A3-v1' || raw.version === 'source-camp-departure-A3-v2')
   )
     return validateJourneyDepartureSource(raw);
-  const s = CampDepartureCapabilitySchema.parse(raw);
+  const s = BattleDepartureSchema.parse(raw);
   if (s.continuation !== undefined) {
     const next = validateJourneyDepartureSource(s.continuation).s;
     invariant(
@@ -60,97 +61,101 @@ function compileDepartureSource(raw: unknown) {
   }
   const board = verifyBattleMapArtifact(s.board, { artifactFingerprint: s.boardFingerprint });
   const layout = board.compiled.layouts.find((l) => l.id === board.compiled.selectedAlternative)!;
-  invariant(
-    layout.cells.length === 10 &&
-      layout.geometricEdges.length === 19 &&
-      layout.walkableEdges.length === 16 &&
-      layout.walls.length === 3 &&
-      layout.placements.length === 13,
-    'Topologia battaglia2 incompleta.',
-  );
-  invariant(board.source.model.record === s.target.model, 'Modello2 diverso dal tabellone.');
-  const ops = s.instructions.map((i) => i.op);
-  invariant(
-    digest(ops) ===
-      digest([
-        'threshold',
-        'board',
-        'heroes',
-        'scout',
-        'loss-weakness',
-        'terrain',
-        'terrain',
-        'terrain',
-        'message',
-        'spawn',
-        'spawn',
-        'spawn',
-        'marker',
-        'marker',
-        'objective',
-        'handoff',
-      ]),
-    'Ordine principal2 non attestato.',
-  );
-  const terrains = s.instructions.filter((i) => i.op === 'terrain');
-  invariant(
-    digest(terrains.map((i) => i.kinds)) ===
-      digest([
-        ['bush', 'bush'],
-        ['wall', 'wall', 'wall'],
-        ['fire', 'rock'],
-      ]),
-    'Gruppi terreno2 incompleti.',
-  );
-  invariant(
-    digest(s.instructions.filter((i) => i.op === 'spawn').map((i) => i.perHero)) ===
-      digest([4, 6, 5]),
-    'Budget spawn2 non attestati.',
-  );
-  invariant(
-    digest(s.instructions.filter((i) => i.op === 'marker').map((i) => [i.kind, i.lore])) ===
-      digest([
-        ['threat', 0],
-        ['search', 2],
-      ]),
-    'Ingresso minaccia/ricerca2 incoerente.',
-  );
-  const used: string[] = [];
-  for (const i of s.instructions) {
-    const anchors = 'anchors' in i ? i.anchors : 'anchor' in i ? [i.anchor] : [];
-    for (const [n, anchor] of anchors.entries()) {
-      const p = layout.placements.find((p) => p.id === anchor);
-      invariant(p && !used.includes(anchor), 'Piazzamento mancante o duplicato.');
-      used.push(anchor);
-      invariant(
-        i.op === 'terrain'
-          ? i.kinds[n] === 'wall'
-            ? p.kind === 'wall'
-            : p.kind === 'terrain'
-          : i.op === 'spawn'
-            ? p.kind === 'spawn'
-            : i.op === 'heroes'
-              ? p.kind === 'hero'
-              : i.op === 'marker' && p.kind === i.kind,
-        'Tipo di ancora diverso dall’istruzione.',
-      );
+  if (s.version === 'source-camp-departure-A4-v1') {
+    validateFourthOpening(s, board);
+  } else {
+    invariant(
+      layout.cells.length === 10 &&
+        layout.geometricEdges.length === 19 &&
+        layout.walkableEdges.length === 16 &&
+        layout.walls.length === 3 &&
+        layout.placements.length === 13,
+      'Topologia battaglia2 incompleta.',
+    );
+    invariant(board.source.model.record === s.target.model, 'Modello2 diverso dal tabellone.');
+    const ops = s.instructions.map((i) => i.op);
+    invariant(
+      digest(ops) ===
+        digest([
+          'threshold',
+          'board',
+          'heroes',
+          'scout',
+          'loss-weakness',
+          'terrain',
+          'terrain',
+          'terrain',
+          'message',
+          'spawn',
+          'spawn',
+          'spawn',
+          'marker',
+          'marker',
+          'objective',
+          'handoff',
+        ]),
+      'Ordine principal2 non attestato.',
+    );
+    const terrains = s.instructions.filter((i) => i.op === 'terrain');
+    invariant(
+      digest(terrains.map((i) => i.kinds)) ===
+        digest([
+          ['bush', 'bush'],
+          ['wall', 'wall', 'wall'],
+          ['fire', 'rock'],
+        ]),
+      'Gruppi terreno2 incompleti.',
+    );
+    invariant(
+      digest(s.instructions.filter((i) => i.op === 'spawn').map((i) => i.perHero)) ===
+        digest([4, 6, 5]),
+      'Budget spawn2 non attestati.',
+    );
+    invariant(
+      digest(s.instructions.filter((i) => i.op === 'marker').map((i) => [i.kind, i.lore])) ===
+        digest([
+          ['threat', 0],
+          ['search', 2],
+        ]),
+      'Ingresso minaccia/ricerca2 incoerente.',
+    );
+    const used: string[] = [];
+    for (const i of s.instructions) {
+      const anchors = 'anchors' in i ? i.anchors : 'anchor' in i ? [i.anchor] : [];
+      for (const [n, anchor] of anchors.entries()) {
+        const p = layout.placements.find((p) => p.id === anchor);
+        invariant(p && !used.includes(anchor), 'Piazzamento mancante o duplicato.');
+        used.push(anchor);
+        invariant(
+          i.op === 'terrain'
+            ? i.kinds[n] === 'wall'
+              ? p.kind === 'wall'
+              : p.kind === 'terrain'
+            : i.op === 'spawn'
+              ? p.kind === 'spawn'
+              : i.op === 'heroes'
+                ? p.kind === 'hero'
+                : i.op === 'marker' && p.kind === i.kind,
+          'Tipo di ancora diverso dall’istruzione.',
+        );
+      }
     }
+    invariant(used.length === 13, 'Ancore startup2 non interamente consumate.');
+    const spawn = s.instructions.filter((i) => i.op === 'spawn');
+    invariant(
+      digest(spawn.map((i) => i.filter)) ===
+        digest([
+          { MustHaveAny: 1024, MustHaveAll: 0, ExcludeIfAny: 136 },
+          { MustHaveAny: 0, MustHaveAll: 0, ExcludeIfAny: 136 },
+          { MustHaveAny: 0, MustHaveAll: 0, ExcludeIfAny: 136 },
+        ]),
+      'Filtri dei punti spawn2 non attestati.',
+    );
+    invariant(
+      digest(spawn.map((i) => i.anchor)) === digest(layout.spawnOrder),
+      'Ordine dei punti spawn modificato.',
+    );
   }
-  invariant(used.length === 13, 'Ancore startup2 non interamente consumate.');
-  const spawn = s.instructions.filter((i) => i.op === 'spawn');
-  invariant(
-    digest(spawn.map((i) => i.filter)) ===
-      digest([
-        { MustHaveAny: 1024, MustHaveAll: 0, ExcludeIfAny: 136 },
-        { MustHaveAny: 0, MustHaveAll: 0, ExcludeIfAny: 136 },
-        { MustHaveAny: 0, MustHaveAll: 0, ExcludeIfAny: 136 },
-      ]),
-    'Filtri dei punti spawn2 non attestati.',
-  );
-  invariant(
-    digest(spawn.map((i) => i.anchor)) === digest(layout.spawnOrder),
-    'Ordine dei punti spawn modificato.',
-  );
   const deployment = compileSourceDeployment(s.deployment);
   invariant(
     deployment.source.adventure === s.target.model,
@@ -345,23 +350,25 @@ function preflight(state: State, raw: unknown) {
     c?.stage === 'camp-preparation' && c.campaign?.preparation && c.campaign.training,
     'Confermate le scelte dalla preparazione del campo.',
   );
+  const source = validateCampDepartureSource(raw),
+    { s, fronts } = source,
+    sc = state.scenario!;
   invariant(
-    raw &&
-      typeof raw === 'object' &&
-      'version' in raw &&
-      (raw.version === 'source-camp-departure-A3-v1' ||
-        raw.version === 'source-camp-departure-A3-v2')
-      ? state.episodes?.length === 1 &&
-          state.physical?.cycle?.version === (raw.version === 'source-camp-departure-A3-v2' ? 5 : 4)
-      : !state.episodes &&
+    s.version === 'source-camp-departure-A4-v1'
+      ? state.episodes?.length === 2 &&
+          state.physical?.cycle?.version === 5 &&
+          !!sc.journeyMain &&
+          sc.pack.identity.adventureId === 3 &&
+          sc.globals[sc.pack.manifest.journeyMain!.bindings.won] === (c.outcome === 'victory')
+      : s.version === 'source-camp-departure-A3-v1' || s.version === 'source-camp-departure-A3-v2'
+        ? state.episodes?.length === 1 &&
+          state.physical?.cycle?.version === (s.version === 'source-camp-departure-A3-v2' ? 5 : 4)
+        : !state.episodes &&
           (state.physical?.cycle?.version === 2 ||
             (state.schemaVersion === 37 && state.physical?.cycle?.version === 5)),
     'Partenza fuori dalla catena prospettica verificata.',
   );
   if (state.episodes) validateEpisodeState(state);
-  const source = validateCampDepartureSource(raw),
-    { s, fronts } = source,
-    sc = state.scenario!;
   invariant(
     digest(raw) === digest(sc.pack.manifest.campDeparture),
     'Fonte partenza diversa dal freeze A1.',
@@ -390,7 +397,7 @@ function preflight(state: State, raw: unknown) {
       'Il messaggio EN dopo sconfitta richiede un proprietario per eroe; contesto multihero non attestato.',
     );
   validateFrontArtifact(state.physical!.raw, fronts, state.content!, s.campaignSkills);
-  const journeySource = s.version === 'source-camp-departure-v1' ? s.continuation : s;
+  const journeySource = 'generator' in s ? s : s.continuation;
   if (journeySource !== undefined) {
     const journey = validateJourneyDepartureSource(journeySource);
     if (journey.s.version === 'source-camp-departure-A3-v2') {
@@ -404,7 +411,7 @@ function preflight(state: State, raw: unknown) {
         requireInteractionCoverage(journey.fronts, state.content!, journey.s.heroIds);
     }
   }
-  if (s.version !== 'source-camp-departure-v1') {
+  if ('generator' in s) {
     const checked = validateJourneyDepartureSource(s),
       cap = checked.startup.pack.manifest.journeyStartup!;
     invariant(
@@ -457,7 +464,7 @@ function preflight(state: State, raw: unknown) {
         .concat(s.deckCatalog.cards.filter((c) => c.kind === 'weakness').map((c) => c.id)),
     ),
   ];
-  if (s.version !== 'source-camp-departure-v1') {
+  if ('generator' in s) {
     const checked = validateJourneyDepartureSource(s),
       combat = checked.startup.pack.manifest.combat
         ? verifyCombatClosure(checked.startup.pack.manifest.combat)

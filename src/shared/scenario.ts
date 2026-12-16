@@ -1,5 +1,5 @@
 import {
-  CampDepartureCapabilitySchema,
+  BattleDepartureSchema,
   DepartureCapabilitySchema,
   CampDepartureInputSchema,
   BattleStartupStateSchema,
@@ -596,7 +596,7 @@ export const ScenarioPackSchema = z.strictObject({
   formatVersion: z.literal(1),
   algorithm: z.literal('source-startup-ir-v1'),
   identity: z.strictObject({
-    adventureId: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+    adventureId: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
     adventureSource: SourceSchema,
     language: z.literal('Italian'),
   }),
@@ -632,7 +632,7 @@ export const ScenarioPackSchema = z.strictObject({
     journeyStartup: JourneyStartupCapabilitySchema.optional(),
     journeyMain: JourneyMainCapabilitySchema.optional(),
     campDeparture: DepartureCapabilitySchema.optional(),
-    battleStartup: CampDepartureCapabilitySchema.optional(),
+    battleStartup: BattleDepartureSchema.optional(),
     startupPreparation: z
       .strictObject({
         version: z.literal('source-startup-preparation-v1'),
@@ -1580,6 +1580,18 @@ export function scenarioView(sc: Scenario | null): ScenarioView | null {
   const { campDeparture, ...manifest } = sc.pack.manifest;
   const publicPack = structuredClone({ ...sc.pack, manifest });
   if (publicPack.manifest.battleStartup) delete publicPack.manifest.battleStartup.continuation;
+  const opening = publicPack.manifest.battleStartup?.instructions[0];
+  if (opening?.op === 'investigation') {
+    // Both draws remain private even for the shared PC and on reconnect.
+    visible.globals = { ...visible.globals };
+    delete visible.globals[opening.informant];
+    delete visible.globals[opening.route];
+    const clue = publicPack.manifest.battleStartup!.instructions.find(
+      (i) => i.op === 'previous-victory',
+    );
+    if (clue?.op === 'previous-victory' && visible.battle?.campaign.globals[clue.binding] !== true)
+      clue.text = '—';
+  }
   const publicEnemies = enemies ? (({ entropy: _entropy, ...rest }) => rest)(enemies) : null;
   let publicConclusion: ScenarioView['conclusion'];
   if (conclusion) {

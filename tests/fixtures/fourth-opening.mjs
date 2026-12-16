@@ -1,0 +1,105 @@
+import { f32 } from './battle-map.mjs';
+import { departureBoardSource, hash } from './camp-departure.mjs';
+import { compileBattleMapSource } from '../../dist/battle-map-library.mjs';
+
+export function fourthBoardSource() {
+  const s = departureBoardSource();
+  const add = (id, kind, position, order = null) => {
+    const anchor = s.anchors.find((a) => a.kind === kind);
+    const transform = structuredClone(s.transforms.find((t) => t.record === anchor.transform));
+    const record = structuredClone(s.records.find((r) => r.id === anchor.record));
+    const tr = structuredClone(s.records.find((r) => r.id === anchor.transform));
+    for (const r of [record, tr]) {
+      r.id += '-' + id;
+      r.locator += '/' + id;
+      r.sha256 = hash(r.id);
+      s.records.push(r);
+    }
+    transform.record = tr.id;
+    if (position) transform.position = position.map(f32);
+    s.transforms.push(transform);
+    s.anchors.push({ ...anchor, id, transform: tr.id, record: record.id, order });
+  };
+  add('divider-d', 'wall', [2, 3, 0]);
+  for (let n = 0; n < 7; n++)
+    add('furniture-' + n, 'terrain', [1 + (n % 6) * 2, 1 + 2 * Math.floor(n / 6), 0]);
+  for (let n = 0; n < 7; n++)
+    add('lead-' + n, 'search', [1 + (n % 6) * 2, 3 + 2 * Math.floor(n / 6), 0]);
+  for (let n = 0; n < 4; n++) add('danger-' + n, 'threat', [1 + n * 2, 3, 0]);
+  for (let n = 0; n < 2; n++) add('extra-' + n, 'spawn', [1 + n * 2, 3, 0], n + 3);
+  return s;
+}
+export function attachFourthOpening(departure, alternative = 'amber') {
+  const c = departure.continuation,
+    manifest = c.startup.pack.manifest;
+  const { combat, battleRounds, continuation, ...s } = structuredClone(departure);
+  const board = compileBattleMapSource({
+    ...fourthBoardSource(),
+    selectedAlternative: alternative,
+  });
+  let n = 0;
+  const step = (op, fields = {}) => ({
+    op,
+    origin: { state: ++n, action: 0, parameterHash: hash([op, fields]) },
+    text: 'Passo di prova ' + n,
+    ...fields,
+  });
+  const group = (anchors, kinds) => step('furnish', { anchors, kinds });
+  const lead = (i, kind) =>
+    step('lead', {
+      anchor: i === 0 ? 'clue' : 'lead-' + (i - 1),
+      kind,
+      node: 'example.assets:' + (4100 + i),
+      handler: 'example.assets:' + (4200 + i),
+    });
+  Object.assign(s, {
+    version: 'source-camp-departure-A4-v1',
+    board,
+    boardFingerprint: board.artifactFingerprint,
+    target: {
+      id: 4,
+      model: manifest.failure.next.source,
+      principal: 'example.assets:4300',
+      name: 'Quarta prova',
+    },
+    preparationHash: hash(manifest.campPreparation),
+    instructions: [
+      step('investigation', {
+        informant: 'secretA',
+        route: 'secretB',
+        threshold: 'example.assets:4400',
+      }),
+      step('board'),
+      step('heroes', { anchor: 'heroes' }),
+      step('scout', { count: 3 }),
+      group(['stone', 'shrub-a', 'shrub-b'], ['statue', 'bush', 'bush']),
+      group(['divider-a', 'divider-b', 'divider-c', 'divider-d'], Array(4).fill('wall')),
+      group(
+        ['furniture-0', 'furniture-1', 'furniture-2', 'flame'],
+        ['table', 'table', 'table', 'fire'],
+      ),
+      group(['furniture-3', 'furniture-4'], ['barrels', 'statue']),
+      step('welcome'),
+      step('message'),
+      step('objective', { id: 0, objectiveText: 'Obiettivo di prova' }),
+      lead(0, 'search'),
+      lead(1, 'person'),
+      step('previous-victory', {
+        binding: manifest.journeyMain.bindings.won,
+        text: 'Esclusivo del successo',
+      }),
+      lead(2, 'search'),
+      lead(3, 'search'),
+      lead(4, 'person'),
+      lead(5, 'search'),
+      lead(6, 'person'),
+      lead(7, 'person'),
+      step('message'),
+      step('handoff'),
+    ],
+  });
+  manifest.campDeparture = s;
+  c.startup.campDepartureCertificate = { instructionHash: hash(s) };
+  c.startupHash = hash(c.startup);
+  return s;
+}

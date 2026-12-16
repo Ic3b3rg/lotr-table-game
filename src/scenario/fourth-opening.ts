@@ -1,0 +1,88 @@
+import type { BattleMapArtifact } from '../battle-map';
+import type { BattleDeparture } from '../shared/camp-departure';
+import { invariant } from '../map-freeze/validate';
+
+type FourthDeparture = Extract<BattleDeparture, { version: 'source-camp-departure-A4-v1' }>;
+
+/** Every marker has one receiver. Two pits and five later threats are intentionally absent at setup. */
+export function validateFourthOpening(s: FourthDeparture, board: BattleMapArtifact) {
+  const steps = s.instructions;
+  const order = [
+    'investigation',
+    'board',
+    'heroes',
+    'scout',
+    'furnish',
+    'furnish',
+    'furnish',
+    'furnish',
+    'welcome',
+    'message',
+    'objective',
+    'lead',
+    'lead',
+    'previous-victory',
+    'lead',
+    'lead',
+    'lead',
+    'lead',
+    'lead',
+    'lead',
+    'message',
+    'handoff',
+  ];
+  const first = steps[0];
+  invariant(
+    s.target.model === board.source.model.record &&
+      first?.op === 'investigation' &&
+      first.informant !== first.route &&
+      steps.length === order.length &&
+      steps.every((step, n) => step.op === order[n]),
+    'Allestimento della quarta avventura incompleto.',
+  );
+  const furniture = steps.filter((i) => i.op === 'furnish');
+  const leads = steps.filter((i) => i.op === 'lead');
+  invariant(
+    furniture.map((i) => i.kinds.join(',')).join('|') ===
+      'statue,bush,bush|wall,wall,wall,wall|table,table,table,fire|barrels,statue' &&
+      furniture.every((i) => i.kinds.length === i.anchors.length) &&
+      leads.map((i) => i.kind).join(',') ===
+        'search,person,search,search,person,search,person,person' &&
+      new Set(leads.map((i) => i.node)).size === 8 &&
+      new Set(leads.map((i) => i.handler)).size === 8,
+    'Terreni, persone o ricerche non corrispondenti alla quarta avventura.',
+  );
+  for (const layout of board.compiled.layouts) {
+    invariant(
+      layout.cells.length === 10 &&
+        layout.geometricEdges.length === 19 &&
+        layout.walkableEdges.length === 15 &&
+        layout.walls.length === 4 &&
+        layout.spawnOrder.length === 5 &&
+        layout.placements.length === 34,
+      'Tabellone della quarta avventura incompleto.',
+    );
+    const unused = new Map(layout.placements.map((p) => [p.id, p]));
+    function use(id: string, kind: string) {
+      const p = unused.get(id);
+      invariant(
+        p && p.kind === kind && (kind === 'wall' ? p.border : p.cell),
+        'Posizione assente, duplicata o di tipo errato.',
+      );
+      unused.delete(id);
+    }
+    for (const i of steps) {
+      if (i.op === 'heroes') use(i.anchor, 'hero');
+      if (i.op === 'furnish')
+        i.anchors.forEach((id, n) => use(id, i.kinds[n] === 'wall' ? 'wall' : 'terrain'));
+      if (i.op === 'lead') use(i.anchor, 'search');
+    }
+    const remaining = [...unused.values()];
+    invariant(
+      remaining.filter((p) => p.kind === 'terrain').length === 2 &&
+        remaining.filter((p) => p.kind === 'threat').length === 5 &&
+        remaining.filter((p) => p.kind === 'spawn').length === 5,
+      'Piazzamenti successivi della quarta avventura incompleti.',
+    );
+  }
+}

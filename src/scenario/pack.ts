@@ -49,7 +49,8 @@ export function parseScenarioPack(raw: unknown) {
     invariant(
       pack.manifest.scope ===
         (pack.manifest.battleStartup.combat ? 'battle-combat-v1' : 'battle-startup-v1') &&
-        pack.identity.adventureId === 2 &&
+        pack.identity.adventureId === pack.manifest.battleStartup.target.id &&
+        pack.identity.adventureSource === pack.manifest.battleStartup.target.model &&
         (!pack.manifest.campDeparture ||
           (pack.manifest.battleStartup.continuation !== undefined &&
             digest(pack.manifest.campDeparture) ===
@@ -88,7 +89,15 @@ export function parseScenarioPack(raw: unknown) {
       pack.manifest.scope !== 'battle-startup-v1',
     'Pack storico reinterpretato come battaglia.',
   );
-  if (pack.manifest.campDeparture) validateCampDepartureSource(pack.manifest.campDeparture);
+  if (pack.manifest.campDeparture) {
+    const source = validateCampDepartureSource(pack.manifest.campDeparture).s;
+    invariant(
+      pack.identity.adventureId === 1
+        ? source.target.id === 2
+        : source.target.id === 4 && !!pack.manifest.journeyMain,
+      'Destinazione del campo fuori sequenza.',
+    );
+  }
   invariant(
     !pack.manifest.journeyStartup || pack.identity.adventureId === 3,
     'Startup viaggio3 su identità storica.',

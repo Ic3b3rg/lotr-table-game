@@ -19,7 +19,9 @@ import { defeatedHeroes } from '../server/physical-defeat';
 
 let boardCache: { key: string; artifact: ReturnType<typeof verifyBattleMapArtifact> } | undefined;
 /** Complete content key: replay may reuse a verified board, while same-object edits still revalidate. */
-export function verifiedBattleBoard(cap: CampDepartureCapability) {
+export function verifiedBattleBoard(
+  cap: Pick<CampDepartureCapability, 'board' | 'boardFingerprint'>,
+) {
   const key = digest({ board: cap.board, fingerprint: cap.boardFingerprint });
   if (boardCache?.key !== key)
     boardCache = {

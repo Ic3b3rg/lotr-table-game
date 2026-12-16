@@ -196,6 +196,7 @@ export function journeyMainView(state: State, actorPlayerId: string | null) {
   const confirmation = explorationConfirmation(sc)!;
   const view: ScenarioView = {
     ...scenarioView(clean)!,
+    campContinuation: !!sc.pack.manifest.campDeparture,
     mainMission: {
       remaining: Number(sc.globals[cap.bindings.remaining]),
       found: sc.globals[cap.bindings.found] === true,

@@ -286,8 +286,12 @@ export function createGuidedStart(sync: () => Promise<void>) {
         if (session.scenario.battle) {
           heading =
             session.scenario.phase === 'setup'
-              ? 'Allestite la seconda avventura'
-              : 'Seconda avventura · Fase di Azione';
+              ? session.scenario.pack.identity.adventureId === 4
+                ? 'Allestite la quarta avventura'
+                : 'Allestite la seconda avventura'
+              : session.scenario.pack.identity.adventureId === 4
+                ? 'Quarta avventura · Fase di Azione'
+                : 'Seconda avventura · Fase di Azione';
           message = q?.actorPlayerId
             ? `${session.players.find((p) => p.id === q.actorPlayerId)?.name ?? 'Il proprietario'} completa la scelta personale. Segui le carte e la capacità indicate; gli altri attendono. La ripresa conserva lo stesso passo.`
             : q

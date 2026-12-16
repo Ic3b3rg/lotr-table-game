@@ -171,7 +171,8 @@ export class Store {
     const snapshot = this.validated();
     // In the third adventure the view includes private Scout choices.
     // Share the public projection only when no seat-specific data is present.
-    const audience = snapshot.state.scenario?.journeyMain ? actorPlayerId : null;
+    const sc = snapshot.state.scenario;
+    const audience = sc?.journeyMain || sc?.pack.identity.adventureId === 4 ? actorPlayerId : null;
     const cache = (snapshot.sessions ??= new Map());
     const previous = cache.get(audience);
     if (previous !== undefined) return previous;
@@ -449,7 +450,18 @@ export function publicSession(state: State, actorPlayerId: string | null = null)
     !!state.scenario?.conclusion?.campaign,
     !!state.scenario?.pack.manifest.battleStartup?.battleRounds || !!main,
   );
-  if (main) journeyMainPhysicalView(physical, state, actorPlayerId);
+  const scenario = main?.scenario ?? scenarioView(state.scenario);
+  if (main || scenario?.pack.identity.adventureId === 4)
+    journeyMainPhysicalView(physical, state, actorPlayerId);
+  if (scenario?.pack.identity.adventureId === 4) {
+    scenario.completedSetup = scenario.completedSetup.filter(
+      (c) =>
+        c.kind !== 'scout' ||
+        state.preparation?.heroes.some(
+          (h) => h.heroId === c.heroId && h.playerId === actorPlayerId,
+        ),
+    );
+  }
   const nextShadow = sourceShadowAvailability(state);
   if (physical && nextShadow) physical.nextShadow = nextShadow;
   const warning = shadowWarning(state);
@@ -476,7 +488,7 @@ export function publicSession(state: State, actorPlayerId: string | null = null)
     journey: main ? main.journey : state.journey,
     group: state.group,
     mapGeneration: main ? null : state.mapGeneration,
-    scenario: main?.scenario ?? scenarioView(state.scenario),
+    scenario,
     ...(state.combat ? { combat: combatView(state) } : {}),
     encounterFingerprints: Object.fromEntries(
       (state.scenario?.instances ?? [])
