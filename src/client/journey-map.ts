@@ -277,7 +277,7 @@ export function createJourneyMap(sync: () => Promise<void>) {
                   : undefined;
               const b = text(
                 'button',
-                `${guest?.name ?? (n.content.nodeType === 'person' ? 'Persona' : n.content.nodeType === 'threat' ? 'Minaccia' : 'Ricerca')} · ${visibleDefinition.spaces.find((s) => s.id === n.spaceId)!.label}`,
+                `${guest?.name ?? (n.content.nodeType === 'person' ? 'Persona' : n.content.nodeType === 'threat' ? (cap?.version === 'source-camp-departure-A4-v1' ? 'Incendio' : 'Minaccia') : 'Ricerca')} · ${visibleDefinition.spaces.find((s) => s.id === n.spaceId)!.label}`,
                 'map-node',
               ) as HTMLButtonElement;
               b.type = 'button';

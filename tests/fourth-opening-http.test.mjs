@@ -124,7 +124,7 @@ test('third camp starts the fourth adventure and preserves three earlier outcome
       assert.ok(view.scenario.enemies.groups.length);
       assert.equal(
         view.scenario.instances.filter((i) => i.kind === 'encounter' && i.visible).length,
-        0,
+        5,
       );
     }
     const saved = await readBackup(path.host);

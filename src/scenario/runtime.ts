@@ -1019,6 +1019,15 @@ function execute(
       break;
     case 'hideNode':
       i.visible = false;
+      if (investigation(state) && sc.battle) {
+        sc.battle.placements = sc.battle.placements.filter(
+          (p) => p.kind !== 'threat' || p.anchor !== i.id,
+        );
+        invariant(
+          sc.battle.placements.filter((p) => p.kind === 'threat').length === sc.globals.innFires,
+          'Numero degli incendi incoerente.',
+        );
+      }
       break;
     case 'threat':
       if (!sc.threats.some((t) => t.source === a.source))

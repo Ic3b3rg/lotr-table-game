@@ -73,6 +73,9 @@ export function beginThreatFailure(
     cap =
       sc.pack.manifest.threatContinuations ??
       journeyMain(state)?.cap ??
+      (investigation(state)
+        ? { methods: { controller: sc.pack.manifest.rounds!.controller } }
+        : undefined) ??
       (battlePhase(state) ? { methods: battlePhase(state)!.cap.methods } : undefined),
     rounds = sc.pack.manifest.rounds;
   if (sc.conclusion || !cap || !rounds) return false;
@@ -135,7 +138,7 @@ export function beginSourceVictory(
       ((investigation(state) &&
         instance?.kind === 'encounter' &&
         sc.pack.manifest.playablePrefabs?.includes(instance.prefab!) &&
-        !sc.enemies?.attempts.length) ||
+        (!sc.enemies?.attempts.length || (sc.objective?.id === 1 && sc.globals.innFires === 0))) ||
         (cap && instance?.prefab === cap.prefab) ||
         (main && instance?.prefab === main.cap.owners[0].prefab) ||
         (battle && instance?.id === battleCallback(state)?.logicInstanceId)) &&
@@ -243,7 +246,9 @@ function beginConclusion(
       principal.id,
       outcome === 'victory'
         ? investigation(state)
-          ? 'ADVENTURE_END_VICTORY'
+          ? sc.objective?.id === 1
+            ? 'INN_FIRE_VICTORY'
+            : 'ADVENTURE_END_VICTORY'
           : (journeyMain(state)?.cap.events.victory ??
             battlePhase(state)?.cap.victoryEvent ??
             sc.pack.manifest.lair!.event)

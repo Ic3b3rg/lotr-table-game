@@ -134,7 +134,8 @@ export function createBattleScenario(
       battleStartup: cap,
     },
   });
-  if (cap.version === 'source-camp-departure-A4-v1') pack = innPack(cap, pack, archived);
+  if (cap.version === 'source-camp-departure-A4-v1')
+    pack = innPack(cap, pack, archived, archived.conclusion!.campaign!.heroes.length);
   else if (cap.battleRounds) pack = battleRoundsPack(cap, pack);
   else if (cap.combat) {
     const prospective = battleCombatPack(cap, pack);
@@ -218,29 +219,34 @@ export function createBattleScenario(
         }
       : {}),
     enemies: { entropy: null, cursor: 0, groups: [], attempts: [] },
-    ...(cap.battleRounds
-      ? {
-          rounds: {
-            version: 'source-battle-rounds-v1',
-            active: null,
-            frames: [],
-            battle: {
-              groups: [],
-              callbacks: [],
-              reserved: structuredClone(cap.reserved),
-              reservedEliteBanners: cap.reservedEliteBanners,
-              bannerPools: {
-                normal: [...cap.deployment.mechanics.normalBanners],
-                elite: cap.deployment.mechanics.eliteBanners.slice(0, 6 - cap.reservedEliteBanners),
-                reservedElite: cap.deployment.mechanics.eliteBanners
-                  .slice(6 - cap.reservedEliteBanners)
-                  .reverse(),
-                returnedGroups: [],
+    ...(cap.target.id === 4
+      ? { rounds: { version: 'source-rounds-v1', active: null, frames: [] } }
+      : cap.battleRounds
+        ? {
+            rounds: {
+              version: 'source-battle-rounds-v1',
+              active: null,
+              frames: [],
+              battle: {
+                groups: [],
+                callbacks: [],
+                reserved: structuredClone(cap.reserved),
+                reservedEliteBanners: cap.reservedEliteBanners,
+                bannerPools: {
+                  normal: [...cap.deployment.mechanics.normalBanners],
+                  elite: cap.deployment.mechanics.eliteBanners.slice(
+                    0,
+                    6 - cap.reservedEliteBanners,
+                  ),
+                  reservedElite: cap.deployment.mechanics.eliteBanners
+                    .slice(6 - cap.reservedEliteBanners)
+                    .reverse(),
+                  returnedGroups: [],
+                },
               },
             },
-          },
-        }
-      : {}),
+          }
+        : {}),
     battle: {
       version: 'source-battle-startup-v1',
       cursor: 0,

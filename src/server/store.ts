@@ -451,7 +451,7 @@ export function publicSession(state: State, actorPlayerId: string | null = null)
       state.scenario?.pack.manifest.scope === 'original-encounter-v1' ||
       !!state.scenario?.pack.manifest.battleStartup?.battleRounds,
     !!state.scenario?.conclusion?.campaign,
-    !!state.scenario?.pack.manifest.battleStartup?.battleRounds || !!main,
+    !!state.scenario?.pack.manifest.battleStartup?.battleRounds || !!main || !!inn,
   );
   const scenario = main?.scenario ?? scenarioView(state.scenario);
   if (main || scenario?.pack.identity.adventureId === 4)
@@ -460,7 +460,7 @@ export function publicSession(state: State, actorPlayerId: string | null = null)
     const round = state.round;
     if (round && scenario.phase === 'action') {
       const change =
-        round.phase === 'shadow' && !state.physical?.cycle?.pending
+        round.phase === 'shadow' && round.shadowStep === 'threat' && !state.physical?.cycle?.pending
           ? investigationThreat(state)
           : null;
       const next = scenario.threats[0]?.threshold;

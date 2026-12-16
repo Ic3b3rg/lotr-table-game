@@ -632,9 +632,7 @@ function executeIntent(
       }
     } else {
       round.phase = 'shadow';
-      if (investigation(state)) {
-        round.shadowStep = 'threat';
-      } else round.shadowStep = 'enemies';
+      round.shadowStep = 'enemies';
     }
     const loss = p.snapshot.lastStand?.lossDue;
     if (loss && !state.scenario!.conclusion)
@@ -654,7 +652,10 @@ function executeIntent(
           'L’Ombra fonte non usa conferme manuali per nemici e oscurità.',
         );
       if (applySourceThreat(state, record.requestId))
-        runId = runSource(state, record, [{ kind: 'rally-reset', hero: 0 }]);
+        runId = runSource(state, record, [
+          ...resolveInvestigationThreat(state),
+          { kind: 'rally-reset', hero: 0 },
+        ]);
     } else if (
       c.step === 'darkness' &&
       (darknessHeroes(state).length ||
@@ -667,11 +668,7 @@ function executeIntent(
     if (!state.scenario!.rounds) {
       if (c.step === 'enemies') round.shadowStep = 'darkness';
       else if (c.step === 'darkness') round.shadowStep = 'threat';
-      else
-        runId = runSource(state, record, [
-          ...resolveInvestigationThreat(state),
-          { kind: 'rally-reset', hero: 0 },
-        ]);
+      else runId = runSource(state, record, [{ kind: 'rally-reset', hero: 0 }]);
     }
   } else if (c.type === 'START_RALLY_SCOUT') {
     if (round.phase !== 'rally' || progress!.rallyDone)

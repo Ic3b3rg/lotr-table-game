@@ -99,6 +99,16 @@ export function validateFourthOpening(s: FourthDeparture, board: BattleMapArtifa
       if (i.op === 'lead') use(i.anchor, 'search');
     }
     const remaining = [...unused.values()];
+    const fires = s.story.fires;
+    invariant(
+      new Set(fires.map((f) => f.anchor)).size === 5 &&
+        new Set(fires.map((f) => f.node)).size === 5 &&
+        new Set([...fires, ...leads].map((f) => f.handler)).size === fires.length + leads.length &&
+        fires.every((f) =>
+          remaining.some((p) => p.kind === 'threat' && p.id === f.anchor && p.record === f.node),
+        ),
+      'Incendi senza corrispondenza univoca sulla mappa.',
+    );
     invariant(
       remaining.filter((p) => p.kind === 'terrain').length === 2 &&
         remaining.filter((p) => p.kind === 'threat').length === 5 &&
@@ -119,7 +129,8 @@ export function investigation(state: State) {
 export function investigationThreat(state: State) {
   const before = Number(state.scenario!.globals.battleThreat);
   const heroes = state.preparation!.heroes.length * 2;
-  return { before, after: before + heroes, heroes, tokens: 0, delta: heroes };
+  const tokens = state.scenario!.battle!.placements.filter((p) => p.kind === 'threat').length;
+  return { before, after: before + heroes + tokens, heroes, tokens, delta: heroes + tokens };
 }
 
 export function resolveInvestigationThreat(
@@ -132,7 +143,7 @@ export function resolveInvestigationThreat(
 
   sc.globals.battleThreat = after;
   const next = sc.threats[0]!;
-  if (after < next.threshold) return [];
+  if (!next || after < next.threshold) return [];
   if (next.source === first.brawl) {
     startBrawl(state);
     sc.threats = [];
@@ -151,7 +162,7 @@ export function resolveInvestigationThreat(
         heroes,
         hero: heroes[0]!,
         family: 'fear',
-        amount: 3,
+        amount: sc.objective?.id === 1 ? 4 : 3,
         face: 'faceup',
         negate: 'spirit',
       },

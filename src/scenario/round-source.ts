@@ -29,6 +29,7 @@ import { battlePhase } from './battle-phase-runtime';
 function fail(message: string): never {
   throw new ApiError(409, 'ROUND_SOURCE_CAPABILITY', message);
 }
+import { investigation } from './fourth-opening';
 function source(state: State) {
   const sc = state.scenario!;
   if (!sc.pack.manifest.rounds || !sc.rounds)
@@ -53,20 +54,25 @@ function threat(state: State) {
     sc = state.scenario!,
     heroes = state.preparation!.heroes.length;
   const battle = battlePhase(state);
-  const tokens = battle
-    ? battle.cap.nodes
-        .filter(
-          (n) => n.kind === 'threat' && sc.battle!.placements.some((p) => p.anchor === n.anchor),
-        )
-        .map((n) => n.source)
-    : sc.instances
-        .filter(
-          (i) =>
-            i.visible &&
-            sc.pack.manifest.prefabs.some((p) => p.source === i.prefab && p.sourceNodeType === 2),
-        )
-        .map((i) => i.id);
-  const tiles = battle ? [] : sc.tiles.filter((t) => t.visible && !t.explored).map((t) => t.source);
+  const tokens = investigation(state)
+    ? sc.battle!.placements.filter((p) => p.kind === 'threat').map((p) => p.anchor)
+    : battle
+      ? battle.cap.nodes
+          .filter(
+            (n) => n.kind === 'threat' && sc.battle!.placements.some((p) => p.anchor === n.anchor),
+          )
+          .map((n) => n.source)
+      : sc.instances
+          .filter(
+            (i) =>
+              i.visible &&
+              sc.pack.manifest.prefabs.some((p) => p.source === i.prefab && p.sourceNodeType === 2),
+          )
+          .map((i) => i.id);
+  const tiles =
+    battle || investigation(state)
+      ? []
+      : sc.tiles.filter((t) => t.visible && !t.explored).map((t) => t.source);
   const before = Math.max(0, integer(state, data.bindings.threat));
   const delta =
     heroes * data.threat.perHero +
@@ -98,6 +104,15 @@ function threatBoundary(state: State, after: number) {
 /** Inspect the entire deterministic continuation on a disposable state, before any game effect. */
 export function preflightSourceShadow(state: State, entropy?: string) {
   const data = source(state);
+  if (investigation(state)) {
+    if (
+      !defeatedHeroes(state).length &&
+      !state.physical!.snapshot.lastStand?.lossDue &&
+      integer(state, data.bindings.threat) < data.threat.limit
+    )
+      preflightActivations(state);
+    return;
+  }
   if (defeatedHeroes(state).length || state.physical!.snapshot.lastStand?.lossDue) {
     if (state.scenario!.pack.manifest.failure) {
       validateFailureParty(state);
@@ -305,7 +320,8 @@ function preflightActivations(state: State) {
     cap = a.source.shadow!,
     sc = state.scenario!;
   if (
-    sc.tiles.some((t) => t.visible && !cap.terrain.tiles.some((p) => p.source === t.source)) ||
+    (!investigation(state) &&
+      sc.tiles.some((t) => t.visible && !cap.terrain.tiles.some((p) => p.source === t.source))) ||
     sc.instances.some(
       (i) => i.visible && i.prefab && cap.terrain.forbiddenPrefabs.includes(i.prefab),
     )
@@ -627,9 +643,9 @@ export function finishSourceDarkness(state: State) {
     advanceSourceShadow(state);
     return;
   }
-  processRoundEvent(state, data.events.end, true);
+  if (!investigation(state)) processRoundEvent(state, data.events.end, true);
   frame.threat = threat(state);
-  threatBoundary(state, frame.threat.after);
+  if (!investigation(state)) threatBoundary(state, frame.threat.after);
   sc.globals[data.bindings.threat] = frame.threat.before;
   frame.stage = 'threat';
   state.round!.shadowStep = 'threat';
@@ -639,6 +655,21 @@ export function applySourceThreat(state: State, requestId?: string) {
     data = source(state),
     frame = sc.rounds!.frames.find((f) => f.id === sc.rounds!.active)!;
   invariant(frame?.stage === 'threat' && frame.threat, 'Minaccia senza richiesta corrente.');
+  if (investigation(state)) {
+    invariant(requestId, 'Aumento privo di comando.');
+    frame.threatRequestId = requestId;
+    refreshSourceGroups(state);
+    if (frame.threat.after >= data.threat.limit) {
+      sc.globals[data.bindings.threat] = frame.threat.after;
+      frame.stage = 'thresholds';
+      invariant(
+        beginThreatFailure(state, 'threat-increase', requestId),
+        'Manca la conclusione della locanda.',
+      );
+      return false;
+    }
+    return true;
+  }
   threatBoundary(state, frame.threat.after);
   if (sc.pack.manifest.threatContinuations || battlePhase(state) || journeyMain(state)) {
     invariant(requestId, 'Aumento senza comando fonte.');
@@ -672,7 +703,7 @@ export function finishSourceRally(state: State) {
     'Round fonte discontinuo.',
   );
   sc.globals[data.bindings.round] = state.round!.number + 1;
-  processRoundEvent(state, data.events.start, false);
+  if (!investigation(state)) processRoundEvent(state, data.events.start, false);
   frame.stage = 'complete';
   sc.rounds!.active = null;
 }

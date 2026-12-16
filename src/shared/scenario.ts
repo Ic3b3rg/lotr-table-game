@@ -1596,8 +1596,7 @@ export function scenarioView(sc: Scenario | null): ScenarioView | null {
       }
       inn.story.victory = ['—', '—'];
       inn.story.mistaken = inn.story.partial = inn.story.defeat = '—';
-      for (const d of publicPack.definitions)
-        d.states = d.states.filter((s) => s.index <= 1 && d.source !== inn.target.principal);
+      for (const d of publicPack.definitions) d.states = d.states.filter((s) => s.index <= 1);
     }
     const clue = publicPack.manifest.battleStartup!.instructions.find(
       (i) => i.op === 'previous-victory',

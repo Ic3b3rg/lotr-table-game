@@ -136,7 +136,71 @@ function guestDefinition(cap: Inn, n: number, secret: string) {
   });
 }
 
-export function innPack(cap: Inn, base: ScenarioPack, archived: Scenario) {
+function fireDefinition(cap: Inn, source: string, heroes: number) {
+  const x = cap.story.extinguish;
+  return ScenarioDefinitionSchema.parse({
+    source,
+    initial: 1,
+    variables: [],
+    handlers: {},
+    states: [
+      step(1, [], { 'NODE CLICKED': 0 }),
+      step(
+        0,
+        [
+          {
+            op: 'confirm',
+            text: text(x.prompt),
+            label: text(x.label),
+            cancelLabel: text('Annulla'),
+            confirmEvent: 'CONFIRM',
+            cancelEvent: 'CANCEL',
+          },
+        ],
+        { CONFIRM: 2, CANCEL: 1 },
+      ),
+      step(
+        2,
+        [
+          {
+            op: 'sourceTest',
+            text: text(x.test),
+            stat: 'agility',
+            target: Math.min(4, heroes),
+            passEvent: 'pass',
+            failEvent: 'fail',
+          },
+        ],
+        { pass: 3, fail: 4 },
+      ),
+      step(4, [message(x.fail), { op: 'release' }], 1),
+      step(
+        3,
+        [
+          message(x.pass),
+          { op: 'addInt', target: globalRef('innFires'), value: literal(-1) },
+          { op: 'hideNode' },
+        ],
+        9,
+      ),
+      step(
+        9,
+        [
+          {
+            op: 'switchInt',
+            value: { kind: 'variable', ref: globalRef('innFires') },
+            cases: [{ equals: literal(0), event: 'last' }],
+          },
+        ],
+        { last: 10, FINISHED: 8 },
+      ),
+      step(8, [{ op: 'release' }, { op: 'stop' }]),
+      step(10, [{ op: 'endGame', success: true }, { op: 'stop' }]),
+    ],
+  });
+}
+
+export function innPack(cap: Inn, base: ScenarioPack, archived: Scenario, heroes: number) {
   const o = cap.instructions[0],
     story = cap.story,
     next = story.next,
@@ -146,13 +210,24 @@ export function innPack(cap: Inn, base: ScenarioPack, archived: Scenario) {
     'Destinazione della compagnia assente.',
   );
   const guests = story.guests.map((_, n) => guestDefinition(cap, n, o.informant));
+  const fires = story.fires.map((f) => fireDefinition(cap, f.handler, heroes));
   const principal = ScenarioDefinitionSchema.parse({
     source: cap.target.principal,
     initial: 0,
-    handlers: { ADVENTURE_END_VICTORY: 19, ADVENTURE_END_FAILURE: 20 },
+    handlers: { INN_FIRE_VICTORY: 23, ADVENTURE_END_VICTORY: 19, ADVENTURE_END_FAILURE: 20 },
     variables: [],
     states: [
       step(0, []),
+      step(
+        23,
+        [
+          { op: 'set', target: globalRef(story.won), value: true },
+          { op: 'awardXP', amount: 4 },
+          message(story.partial),
+          { op: 'lore', amount: 1 },
+        ],
+        21,
+      ),
       step(
         19,
         [
@@ -194,12 +269,54 @@ export function innPack(cap: Inn, base: ScenarioPack, archived: Scenario) {
       capabilities: ['investigation'],
     };
   });
+  for (const [index, d] of fires.entries()) {
+    const fire = story.fires[index]!;
+    prefabs.push({
+      source: fire.node,
+      nodeSource: fire.node,
+      modelSource: cap.target.model,
+      encounterId: 0,
+      nodeType: 'threat',
+      fsmSource: d.source,
+      initializationHash: digest(fire),
+      closureHash: digest(d),
+      inspection: text(story.extinguish.prompt),
+      capabilities: ['investigation'],
+    });
+  }
   return ScenarioPackSchema.parse({
     ...base,
-    globals: [{ name: story.won, type: 'bool', value: false }],
-    definitions: [principal, ...guests],
+    globals: [
+      { name: story.won, type: 'bool', value: false },
+      { name: 'innFires', type: 'int', value: 0 },
+      { name: 'innRound', type: 'int', value: 1 },
+      { name: 'innDark', type: 'bool', value: false },
+      { name: 'innDarkOverride', type: 'string', value: '' },
+    ],
+    definitions: [principal, ...guests, ...fires],
     manifest: {
       ...base.manifest,
+      combat: archived.pack.manifest.combat,
+      rounds: {
+        ...archived.pack.manifest.rounds!,
+        version: 'source-battle-rounds-v1',
+        evidenceHash: cap.evidenceHash,
+        projectionFingerprint: cap.boardFingerprint,
+        configuration: {
+          difficulty: 'normal',
+          mapType: 'battle',
+          disableDarkness: false,
+          initialEnemyGroups: [],
+        },
+        bindings: {
+          round: 'innRound',
+          threat: 'battleThreat',
+          darkness: 'innDark',
+          darknessOverride: 'innDarkOverride',
+        },
+        threat: { perHero: 2, perToken: 1, perUnexploredTile: 0, limit: 55 },
+        darkness: { ...archived.pack.manifest.rounds!.darkness, spaces: [], tokenPrefabs: [] },
+      },
       prefabs,
       playablePrefabs: prefabs.map((p) => p.source),
       failure: {
@@ -219,12 +336,15 @@ export function innPack(cap: Inn, base: ScenarioPack, archived: Scenario) {
   });
 }
 
-export function seatGuests(sc: Scenario, cap: Inn) {
+export function seatGuests(sc: Scenario, cap: Inn, fires = false) {
   const board = verifiedBattleBoard(cap);
   const layout = board.compiled.layouts.find((l) => l.id === board.compiled.selectedAlternative)!;
   for (const p of sc.pack.manifest.prefabs) {
-    const lead = cap.instructions.find((i) => i.op === 'lead' && i.handler === p.fsmSource);
-    invariant(lead?.op === 'lead', 'Ospite senza posto.');
+    if ((p.nodeType === 'threat') !== fires) continue;
+    const lead = fires
+      ? cap.story.fires.find((f) => f.handler === p.fsmSource)
+      : cap.instructions.filter((i) => i.op === 'lead').find((i) => i.handler === p.fsmSource);
+    invariant(lead, 'Segnalino senza posto.');
     const d = sc.pack.definitions.find((d) => d.source === p.fsmSource)!;
     sc.instances.push({
       id: lead.anchor,
@@ -254,9 +374,10 @@ export function startBrawl(state: State) {
   );
   const board = verifiedBattleBoard(cap),
     layout = board.compiled.layouts.find((l) => l.id === board.compiled.selectedAlternative)!;
+  const repeat = sc.objective?.id === 1;
   const entropy = digest({ stream: 'inn-spawn-v1', entropy: state.physical!.entropy });
   const deployment = generateBattleDeployment(cap, state.preparation!.heroes.length, entropy, {
-    id: 'inn',
+    id: repeat ? 'inn-reinforcements' : 'inn',
     source: cap.deployment,
     points: layout.spawnOrder.map((anchor, n) => {
       const p = layout.placements.find((p) => p.id === anchor)!;
@@ -274,8 +395,8 @@ export function startBrawl(state: State) {
       };
     }),
     enemyPoints: 4,
-    cursor: 0,
-    inPlay: [],
+    cursor: sc.enemies!.cursor,
+    inPlay: sc.enemies!.groups.filter((g) => g.placed && g.figures.length > 0),
     reserved: cap.reserved,
     reservedEliteBanners: cap.reservedEliteBanners,
     banners: {
@@ -286,13 +407,16 @@ export function startBrawl(state: State) {
   sc.enemies = {
     entropy,
     cursor: deployment.cursor,
-    groups: deployment.groups,
-    attempts: deployment.attempts,
+    groups: [...sc.enemies!.groups, ...deployment.groups],
+    attempts: [...sc.enemies!.attempts, ...deployment.attempts],
   };
-  for (const group of sc.enemies.groups) group.placed = true;
+  for (const group of deployment.groups) group.placed = true;
+  if (repeat) return;
+  sc.globals.innFires = 5;
   for (const i of sc.instances) if (i.kind === 'encounter') i.visible = false;
   sc.battle.placements = sc.battle.placements.filter((p) => !['person', 'search'].includes(p.kind));
   for (const p of layout.placements)
     if (p.kind === 'threat') sc.battle.placements.push({ kind: 'threat', anchor: p.id });
+  seatGuests(sc, cap, true);
   sc.objective = { id: 1, text: text(cap.story.objective) };
 }

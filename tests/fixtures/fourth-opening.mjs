@@ -31,6 +31,11 @@ export function fourthBoardSource() {
     );
   for (let n = 0; n < 4; n++) add('danger-' + n, 'threat', [1 + n * 2, 3, 0]);
   for (let n = 0; n < 2; n++) add('extra-' + n, 'spawn', [1 + n * 2, 3, 0], n + 3);
+  for (const [i, anchor] of s.anchors.filter((a) => a.kind === 'threat').entries()) {
+    const record = s.records.find((r) => r.id === anchor.record);
+    record.id = anchor.record = 'example.assets:' + (4900 + i);
+    record.sha256 = hash(record.id);
+  }
   return s;
 }
 export function attachFourthOpening(departure, alternative = 'amber') {
@@ -58,6 +63,7 @@ export function attachFourthOpening(departure, alternative = 'amber') {
     });
   Object.assign(s, {
     version: 'source-camp-departure-A4-v1',
+    ...(combat?.testTerrain ? { testTerrain: combat.testTerrain } : {}),
     story: {
       guests: [4, 6, 7].map((n) => ({
         handler: 'example.assets:' + (4200 + n),
@@ -79,6 +85,16 @@ export function attachFourthOpening(departure, alternative = 'amber') {
       mistaken: 'Non era la persona cercata.',
       danger: 'Scoppia il caos.',
       fire: 'Fiamme di prova',
+      fires: board.compiled.layouts[0].placements
+        .filter((p) => p.kind === 'threat')
+        .map((p, n) => ({ anchor: p.id, node: p.record, handler: 'example.assets:' + (4800 + n) })),
+      extinguish: {
+        prompt: 'Incendio di prova',
+        label: 'Spegni',
+        test: 'Prova di agilità',
+        pass: 'Spento',
+        fail: 'Brucia ancora',
+      },
       objective: 'Salva la sala.',
       won: 'innVictory',
       victory: ['Hai trovato la risposta.', 'La sala è salva.'],

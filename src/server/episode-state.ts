@@ -238,7 +238,7 @@ export function activateEpisode(
     mapGeneration: null,
   });
   delete state.combat;
-  if (cap.combat) state.combat = initialCombat(state);
+  if (cap.combat || fourth) state.combat = initialCombat(state);
   state.scenario!.commands.push({
     playerId: actor.playerId,
     requestId: actor.requestId,
