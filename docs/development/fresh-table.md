@@ -61,3 +61,32 @@ I numeri sono le revisioni di ciascuna partita. In entrambi i percorsi i giocato
 Il controllo separato di 36 esportazioni dei tre tavoli (11, 10 e 15 copie) ha verificato schema, storico, unicità delle richieste, identità dei proprietari, riserva e continuità delle ricevute. La revisione della ricevuta di generazione segue la mappa fino al passaggio di avventura. Il codice non riscrive i salvataggi storici privi delle nuove capacità.
 
 L’accettazione riguarda una mappa, tre eroi con le loro dotazioni iniziali e il passaggio al primo turno della seconda avventura. Non copre ogni incontro opzionale, ogni combinazione di carte o la campagna completa. Alcune finestre restano limitate, fra cui la lettura anticipata quando cambierebbe la copertura dei costi, e lo scarto facoltativo di fine turno della carta con premio di preparazione. Questa prova non certifica la parità del generatore con Unity. I dati personali, gli asset e le copie delle partite restano fuori da Git.
+
+## Seconda avventura sul tavolo a tre (issue #153)
+
+Il pacchetto personale esteso include fin dall'inizio la battaglia, i gruppi, i terreni, le attivazioni, le soglie e le conseguenze. I salvataggi precedenti conservano i propri dati. Per verificare la nuova configurazione si parte da un tavolo vuoto e si usa una cartella dati separata.
+
+Una prova su un singolo Mac via HTTP locale ha usato Chrome senza finestre visibili, la vista comune da 1440 px e tre identità distinte da 320, 390 e 430 px. Gli input sono passati dall'interfaccia. Non sono stati provati telefoni fisici o una rete Wi-Fi.
+
+| Passaggio | Revisione |
+| --- | ---: |
+| Primo turno della prima avventura | 34 |
+| Primo campo dopo la sconfitta | 153 |
+| Partenza dalla preparazione del campo | 158 |
+| Primo turno in battaglia | 179 |
+| Movimento in battaglia | 182 |
+| Secondo campo dopo la sconfitta in battaglia | 221 |
+
+Il percorso ha mantenuto le stesse identità anche dopo la riapertura del tavolo. Una copia della revisione 179 è stata ripristinata dall'interfaccia su un host vuoto privo dei pacchetti e confrontata con lo stato esportato, escludendo generazione, revisione e ora di aggiornamento. Al secondo campo il tavolo indica la terza avventura come prossima e ne richiede i materiali. Questa prova non copre la vittoria in battaglia né l'intera campagna.
+
+### Prima soglia della battaglia
+
+Ripartendo dalla stessa revisione 179, due eroi hanno raggiunto caselle diverse e il terzo è rimasto al punto di ingresso. Al secondo round la Minaccia è salita a 14. La prima soglia ha selezionato un solo eroe attivo. Il nome mostrato, il proprietario della prova di Agilità e il destinatario dei due danni coincidevano. La compagnia ha poi raggiunto il round 3 alla revisione 249. Una copia della revisione 239 con la prova aperta è stata ripristinata su un altro host vuoto senza pacchetti. Il confronto integrale ha confermato il bersaglio e le carte già rivelate.
+
+La scelta usa un flusso casuale deterministico dedicato all'effetto. Il controllo preventivo verifica le possibili prove su una copia senza consumare carte o fissare il bersaglio. Un'abilità facoltativa indisponibile può essere saltata senza pagarne il costo. Le reazioni obbligatorie non gestite continuano a impedire l'azione.
+
+Per ripetere i controlli automatici con dati inventati dopo `npm run build` eseguire
+
+```sh
+node --test --test-concurrency=3 tests/battle-rounds-*.test.mjs tests/battle-combat-negative.test.mjs tests/battle-combat-source.test.mjs tests/battle-combat-review.test.mjs tests/battle-test-terrain-negate.test.mjs tests/combat-preflight.test.mjs tests/boons-stock.test.mjs
+```

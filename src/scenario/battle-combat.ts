@@ -246,8 +246,16 @@ export function battleCombatProblems(
       !artifact.source.definitions.some((b) => b.id === id && b.definitionHash === digest(d))
     )
       problems.push(`battle-owned-skill:${id}`);
+    // Turn, exploration and movement clauses have their own controllers.
+    // afterTest offers a cost-free close for the optional concealment discard.
     for (const c of artifact.compiled.clauses.filter((c) => c.cardId === id))
-      if (c.effect.op === 'requires-capability')
+      if (
+        c.effect.op === 'requires-capability' &&
+        (['before-test', 'test-convert', 'after-test', 'would-suffer'].includes(c.window) ||
+          (window.attack &&
+            ['attack-test', 'after-attack-after-counterattack'].includes(c.window))) &&
+        !(c.window === 'after-test' && c.effect.capability === 'boon-quantity')
+      )
         problems.push(`battle-card-window:${id}:${c.effect.capability}`);
     if (!sc.pack.manifest.failure!.partyBonus.skills.some((b) => b.cardId === id))
       problems.push(`battle-terminal-skill:${id}`);

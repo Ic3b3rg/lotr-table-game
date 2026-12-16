@@ -261,6 +261,24 @@ function physicalOrigin(e: SourceEffect, a: Extract<ScenarioAction, { op: 'physi
     parameterHash: a.origin.parameterHash,
   };
 }
+export function battleArrowText(
+  state: State,
+  runId: string,
+  action: Extract<ScenarioAction, { op: 'message' }>,
+) {
+  const p = state.physical!;
+  const child = p.runs.find((r) => r.id === runId)?.program.children[0];
+  invariant(
+    child?.kind === 'group-suffer' && child.heroes.length === 1,
+    'Bersaglio della soglia assente.',
+  );
+  const heroId = p.heroes[child.hero]!.heroId;
+  const name = state.content!.heroes.find((h) => h.id === heroId)!.name.text;
+  return action.text.map((part) =>
+    part.kind === 'text' ? { ...part, text: part.text.replaceAll('{0}', () => name) } : part,
+  );
+}
+
 export function physicalRequestData(
   state: State,
   effect: SourceEffect,
@@ -280,6 +298,7 @@ export function physicalRequestData(
       (action.op === 'spawnRandom' && (action.trial || action.suffering)) ||
       (action.op === 'message' &&
         (action.consequence ||
+          action.battleArrow ||
           action.battleSuffering ||
           action.inspiration ||
           action.recovery ||
@@ -302,7 +321,9 @@ export function physicalRequestData(
               text: 'Titolo assegnato: completa l’istruzione qui sotto.',
             },
           ]
-        : action.text,
+        : action.op === 'message' && action.battleArrow
+          ? battleArrowText(state, active.runId, action)
+          : action.text,
     heroId: active.actorHeroId,
     actorPlayerId: active.actorPlayerId,
     stage: 'ready',

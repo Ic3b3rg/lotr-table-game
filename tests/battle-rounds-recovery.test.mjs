@@ -25,7 +25,7 @@ const administrative = (payload, original) => {
 };
 
 test('battle phase, physical, threshold, Scout and next-turn checkpoints survive packless SIGKILL/empty restore with every domain and receipt field', async (t) => {
-  const r = await readyBattleRounds(t);
+  const r = await readyBattleRounds(t, { arrow: true });
   await departBattle(r);
   await endBattleTurns(r);
   const at = await readSession(r.host),
@@ -114,7 +114,13 @@ test('battle phase, physical, threshold, Scout and next-turn checkpoints survive
   await ok(cycleCommand(r, 'CONFIRM_SHADOW_STEP', { step: 'threat', agreed: true }));
   s = await readSession(r.host);
   assert.ok(s.scenario.pending, 'The first reached source threshold must own a real instruction');
-  await checkpoint('registered threshold and pending source message');
+  assert.equal(s.scenario.pending.kind, 'physical');
+  assert.equal(s.physical.active.actorPlayerId, s.scenario.pending.actorPlayerId);
+  const target = s.scenario.pending.heroId;
+  assert.ok(s.preparation.heroes.some((h) => h.heroId === target));
+  assert.ok(!JSON.stringify(s.scenario.pending.text).includes('{0}'));
+  await checkpoint('registered threshold and pending single-target test');
+  assert.equal((await readSession(r.host)).scenario.pending.heroId, target);
   await drainPhase(r);
   const final = await checkpoint(
     'threshold source spawns, retained points and one refresh/reset return',

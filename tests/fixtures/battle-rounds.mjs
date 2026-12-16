@@ -20,7 +20,7 @@ const say = (value, extra = {}) =>
   action(0, 'message', { mode: 'ordinary', text: text(value), ignoreLog: false, ...extra });
 const end = (n) => state(n, [action(0, 'hideNode'), action(1, 'stop')]);
 
-export function attachBattleRounds(departure, src, _pack, frozen) {
+export function attachBattleRounds(departure, src, _pack, frozen, { arrow = false } = {}) {
   departure.reserved = [{ source: 'fixture.assets:11', count: 1 }];
   departure.reservedEliteBanners = 1;
   const namedRaw = departure.deployment.assets.find((a) => a.source === 'fixture.assets:12');
@@ -388,7 +388,15 @@ export function attachBattleRounds(departure, src, _pack, frozen) {
         : [];
     const states = [
       state(0, [action(0, 'release')]),
-      state(1, [say(`Soglia inventata ${n + 1}.`)], { FINISHED: 2 }),
+      state(
+        1,
+        [
+          arrow && n === 0
+            ? say('Bersaglio inventato {0}.', { battleArrow: 'random-active-agility-v1' })
+            : say(`Soglia inventata ${n + 1}.`),
+        ],
+        { FINISHED: 2 },
+      ),
       state(2, actions, n === 2 ? { VISIBLE: 5, HIDDEN: 8 } : { FINISHED: 3 }),
       state(3, registration, { FINISHED: 4 }),
       end(4),

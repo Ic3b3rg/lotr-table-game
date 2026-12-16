@@ -94,6 +94,7 @@ import {
   initializeScenarioPhysical,
   beginPhysicalAction,
   physicalRequestData,
+  battleArrowText,
   answerScenarioPhysical,
   requireLinkedTitle,
   type loadPhysicalSource,
@@ -288,12 +289,17 @@ function messageRequest(
     tileSource: a.mode === 'tile' ? visible.at(-1)!.source : null,
   });
 }
-function logMessage(sc: Scenario, i: ScenarioInstance, index: number) {
+function logMessage(
+  sc: Scenario,
+  i: ScenarioInstance,
+  index: number,
+  text?: ScenarioRequest['text'],
+) {
   const a = current(sc, i).actions.find((a) => a.index === index)!;
   if (a.op === 'message' && !a.ignoreLog) {
     const id = actionKey(i, index);
     invariant(!sc.messageLog.some((m) => m.id === id), 'Callback messaggio duplicato.');
-    sc.messageLog.push({ id, text: structuredClone(a.text) });
+    sc.messageLog.push({ id, text: structuredClone(text ?? a.text) });
   }
 }
 function complete(i: ScenarioInstance, index: number) {
@@ -1048,7 +1054,14 @@ function execute(
         });
         return;
       }
-      if (a.consequence || a.inspiration || a.boon || a.recovery || a.battleSuffering) {
+      if (
+        a.battleArrow ||
+        a.consequence ||
+        a.inspiration ||
+        a.boon ||
+        a.recovery ||
+        a.battleSuffering
+      ) {
         if (a.battleSuffering && encounterProgram(state, a).children.length === 0) {
           messageRequest(state, i, a);
           return;
@@ -1559,7 +1572,13 @@ function advanceTask(state: State) {
               : a.failEvent
             : challengeEvent!;
         invariant(send(sc, owner, event), 'Prova senza ramo compilato.');
-      } else if (a.op === 'message') logMessage(sc, owner, a.index);
+      } else if (a.op === 'message')
+        logMessage(
+          sc,
+          owner,
+          a.index,
+          a.battleArrow ? battleArrowText(state, parent.id, a) : undefined,
+        );
       return true;
     }
     const active = p.snapshot.active;

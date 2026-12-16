@@ -4,11 +4,11 @@
 
 Il PC mostra il tavolo comune. Ogni giocatore entra dal telefono con il QR e sceglie il proprio eroe. La sessione si salva sul PC. La guida rimane disponibile durante il gioco.
 
-## Prima avventura digitale per tre
+## Avventure digitali per tre
 
 Con i materiali personali installati, l’host può avviare un tavolo nuovo sulla [mappa prestabilita per tre](docs/development/fresh-table.md). Il gruppo sceglie tre eroi distinti tra quelli supportati. Ruoli e oggetti iniziali sono abbinati agli eroi. I mazzi vengono mescolati per la nuova partita. Le prove usano le carte abilità, il fato e l’ispirazione.
 
-Il repository non distribuisce i materiali della scatola. La configurazione per tre arriva al primo campo e permette di partire per la seconda avventura. La campagna completa rimane in sviluppo. [Criteri di accettazione](https://github.com/Ic3b3rg/lotr-table-game/issues/33).
+Il repository non distribuisce i materiali della scatola. Il pacchetto personale esteso permette di giocare la battaglia della seconda avventura e raggiungere il secondo campo. Su quel tavolo la terza avventura non è ancora disponibile. Le partite precedenti conservano le capacità del pacchetto con cui sono iniziate. [Criteri di accettazione](https://github.com/Ic3b3rg/lotr-table-game/issues/33).
 
 ## Tavolo per giocare con la scatola e l’app ufficiale
 

@@ -3,6 +3,8 @@ import { boonEnemyPositions } from '../server/physical-spatial';
 import type { ScenarioAction } from '../shared/scenario';
 import type { PhysicalProgram } from '../shared/physical';
 import type { SourceEffect } from './source-cursor';
+import { combatTestWindows } from '../combat/controller';
+import { PhysicalRandom } from '../physical-resolution/random';
 import { openPhysical } from '../physical-resolution/runtime';
 import { cycleUUID } from '../physical-resolution/cycle-request';
 import { digest } from '../map-freeze/hash';
@@ -226,9 +228,47 @@ export function openSourcePhysical(
   syncPhysicalDefeat(state);
   return parentId;
 }
+// The threshold has no interacting hero. Freeze the target in the physical
+// child before requesting any input, including a possible Last Stand.
+function battleArrowProgram(state: State, effect: SourceEffect): PhysicalProgram {
+  const p = state.physical!;
+  const defeated = defeatedHeroes(state);
+  const candidates = p.heroes.flatMap((h, n) => (defeated.includes(h.heroId) ? [] : [n]));
+  invariant(battlePhase(state) && candidates.length, 'Soglia senza eroi attivi.');
+  const rng = new PhysicalRandom(
+    digest({ stream: 'battle-arrow-v1', entropy: p.entropy, effect: effect.id }),
+  );
+  return battleArrowProgramFor(state, candidates[rng.index(candidates.length)]!);
+}
+
+export function battleArrowProgramFor(state: State, hero: number): PhysicalProgram {
+  const p = state.physical!;
+  return {
+    profile: 'source-fronts-v1',
+    ...liveGroupRules(state),
+    combat: combatTestWindows(state),
+    initialCredits: p.heroes.map(() => 0),
+    limits: p.heroes.map(() => ({ kind: 'requires-capability', capability: 'source-derived' })),
+    darknessHeroes: sourceDarknessHeroes(state),
+    children: [
+      {
+        kind: 'group-suffer',
+        hero,
+        heroes: [hero],
+        family: 'damage',
+        amount: 2,
+        negate: 'agility',
+        face: 'faceup',
+      },
+    ],
+  };
+}
 export function beginEncounterPhysical(state: State, effect: SourceEffect, action: ScenarioAction) {
-  invariant(sourceActor(state), 'Incontro senza padre.');
-  const parentId = openSourcePhysical(state, effect, action, encounterProgram(state, action));
+  const program =
+    action.op === 'message' && action.battleArrow
+      ? battleArrowProgram(state, effect)
+      : encounterProgram(state, action);
+  const parentId = openSourcePhysical(state, effect, action, program);
   if (
     state.physical!.cycle?.interactionLookRules &&
     (action.op === 'confirm' || action.op === 'choice')

@@ -34,7 +34,8 @@ export function hasBattleInstructions(pack: ScenarioPack) {
     d.states.some((s) =>
       s.actions.some(
         (a) =>
-          phaseOps.has(a.op) || (a.op === 'message' && (a.battleSuffering || a.battlePlacement)),
+          phaseOps.has(a.op) ||
+          (a.op === 'message' && (a.battleArrow || a.battleSuffering || a.battlePlacement)),
       ),
     ),
   );
@@ -182,6 +183,7 @@ export function validateBattleRoundsSource(departure: CampDepartureCapability) {
       typeof value === 'number' ? 'int' : typeof value === 'boolean' ? 'bool' : 'string',
     );
   globalTypes.set(cap.playerCountBinding, 'int');
+  let arrowSeen = false;
   for (const d of definitions) {
     const locals = new Map(d.variables.map((v) => [v.name, v.type]));
     const ref = (r: { scope: 'local' | 'global'; name: string }, type: string) =>
@@ -198,6 +200,27 @@ export function validateBattleRoundsSource(departure: CampDepartureCapability) {
     };
     for (const s of d.states)
       for (const a of s.actions) {
+        if (a.op === 'message' && a.battleArrow) {
+          invariant(
+            !arrowSeen &&
+              d.source === cap.thresholds[0]!.definition &&
+              s.index === d.handlers[cap.thresholdEvent] &&
+              s.actions[0] === a &&
+              a.mode === 'ordinary' &&
+              !a.battlePlacement &&
+              !a.battleSuffering &&
+              !a.consequence &&
+              !a.inspiration &&
+              !a.boon &&
+              !a.sprint &&
+              !a.recovery &&
+              !a.scoutCount &&
+              a.text.filter((part) => part.kind === 'text' && part.text.includes('{0}')).length ===
+                1,
+            'Bersaglio casuale fuori dalla prima soglia della battaglia.',
+          );
+          arrowSeen = true;
+        }
         if (a.op === 'set') {
           ref(a.target, typeof a.value === 'boolean' ? 'bool' : 'int');
           invariant(
