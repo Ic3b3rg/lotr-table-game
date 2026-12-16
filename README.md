@@ -8,7 +8,7 @@ Il PC mostra il tavolo comune. Ogni giocatore entra dal telefono con il QR e sce
 
 Con i materiali personali installati, l’host può avviare un tavolo nuovo sulla [mappa prestabilita per tre](docs/development/fresh-table.md). Il gruppo sceglie tre eroi distinti tra quelli supportati. Ruoli e oggetti iniziali sono abbinati agli eroi. I mazzi vengono mescolati per la nuova partita. Le prove usano le carte abilità, il fato e l’ispirazione.
 
-Il repository non distribuisce i materiali della scatola. Il pacchetto personale esteso permette di giocare la battaglia della seconda avventura e raggiungere il secondo campo. Su quel tavolo la terza avventura non è ancora disponibile. Le partite precedenti conservano le capacità del pacchetto con cui sono iniziate. [Criteri di accettazione](https://github.com/Ic3b3rg/lotr-table-game/issues/33).
+Il repository non distribuisce i materiali della scatola. La versione estesa del pacchetto personale include il viaggio del terzo capitolo e la locanda del quarto. La campagna si ferma al quarto campo. Le partite precedenti conservano le avventure del pacchetto con cui sono iniziate. [Criteri di accettazione](https://github.com/Ic3b3rg/lotr-table-game/issues/33).
 
 ## Giocare con PC e telefoni
 
@@ -17,6 +17,14 @@ Per giocare bastano il PC e un telefono per giocatore sulla stessa rete privata.
 Con il pacchetto digitale personale già installato, aprire **Avvia tavolo.command** su Mac o **Avvia tavolo.cmd** su Windows. In alternativa eseguire `npm run start:table`. Aprire sul PC l’indirizzo stampato nel terminale. Con la campagna per tre è [il tavolo sulla porta 4341](http://127.0.0.1:4341/). Ciascun giocatore inquadra il QR e sceglie il proprio eroe.
 
 Il comando cerca la campagna privata in `.scratch/campaign-table` e usa il salvataggio nella relativa cartella `partita`. Se si indica esplicitamente una cartella dati o un percorso dei contenuti tramite le variabili `LOTR_*`, usa la configurazione indicata. Senza campagna installata si apre il tavolo standard.
+
+### Dal campo all’avventura successiva
+
+1. Sul PC controllate l’esito e le ricompense della compagnia.
+2. Dal telefono ciascuno apre la preparazione, controlla il proprio eroe e conferma le scelte. Se la partenza è disattivata, controllate chi deve ancora confermare.
+3. Concordate l’ordine degli eroi. Uno dei giocatori conferma la partenza dal telefono. Seguite sul PC le istruzioni comuni e risolvete le carte private sul telefono indicato.
+
+Per riprendere la stessa partita riaprite il tavolo dallo stesso PC. Per trasferirla usate **Esporta la sessione** e tenete la copia privata. Il tavolo legge sia le copie precedenti sia quelle compresse. Il ripristino sostituisce la sessione sul PC di destinazione.
 
 ## Preparazione iniziale
 

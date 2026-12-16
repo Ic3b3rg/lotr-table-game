@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import { StateSchema, EpisodeArchiveSchema, type State, type EpisodeArchive } from './state';
 import type { CycleState } from '../shared/physical-cycle';
@@ -410,7 +411,8 @@ export function validateEpisodeState(state: State) {
   const { work } = episodeProof(state, cycle);
   for (const key of keys)
     invariant(
-      digest(work[key] ?? null) === digest(state[key] ?? null),
+      isDeepStrictEqual(work[key], state[key]) ||
+        digest(work[key] ?? null) === digest(state[key] ?? null),
       `Episodio2 non riconciliato: ${key}.`,
     );
 }
@@ -418,19 +420,39 @@ function intentFingerprint(command: unknown) {
   const { requestId: _, generation: __, ...intent } = CommandSchema.parse(command);
   return createHash('sha256').update(JSON.stringify(intent)).digest('hex');
 }
+// Only retain a successful check of the immutable past. Each new player action
+// still checks the current episode, the departure receipt and the archive hash.
+let verifiedHistory: string | undefined;
 export function validateEpisodeReceipts(
   state: State,
   commands: { playerId: string; requestId: string; fingerprint?: string; receipt: Receipt }[],
 ) {
   const cycle = state.physical!.cycle!,
     b = cycle.seed.departure!,
-    archive = archivedState(state);
-  // The active generation changes on restore. Each archived receipt proof
-  // belongs to the generation frozen at its own following boundary.
-  if (cycle.version === 5 && b.version === 'camp-departure-v2') archive.generation = b.generation;
-  const old = commands.filter((c) => c.receipt.appliedRevision <= archive.revision);
-  const problem = scenarioReceiptProblem(archive, old);
-  invariant(!problem, problem ?? 'Ricevute episodio1 mancanti.');
+    { receipts } = episodeProof(state, cycle),
+    archive = state.episodes!.at(-1)!,
+    old = commands.filter((c) => c.receipt.appliedRevision <= archive.revision);
+  // episodeProof verified this hash against the actual archives above.
+  const key =
+    cycle.version === 5 && b.version === 'camp-departure-v2'
+      ? digest({
+          chain: b.chainFingerprint,
+          generation: b.generation,
+          schema: state.schemaVersion,
+          id: state.id,
+          players: state.players,
+          demo: state.demo,
+          commands: old,
+        })
+      : undefined;
+  if (!key || key !== verifiedHistory) {
+    const previous = archivedState(state);
+    if (cycle.version === 5 && b.version === 'camp-departure-v2')
+      previous.generation = b.generation;
+    const problem = scenarioReceiptProblem(previous, old);
+    invariant(!problem, problem ?? 'Ricevute episodio precedente mancanti.');
+    verifiedHistory = key;
+  }
   const q = archive.scenario!.pending!,
     command = {
       type: 'SCENARIO_INPUT',
@@ -452,8 +474,7 @@ export function validateEpisodeReceipts(
       digest(stored.receipt) === digest(boundaryReceipt(b)),
     'Ricevuta del confine episodio incoerente.',
   );
-  const { receipts } = episodeProof(state, cycle),
-    active = commands.filter((c) => c.receipt.appliedRevision > b.expectedRevision + 1);
+  const active = commands.filter((c) => c.receipt.appliedRevision > b.expectedRevision + 1);
   invariant(active.length === cycle.records.length, 'Ricevute episodio2 incomplete.');
   cycle.records.forEach((r, n) => {
     const stored = active.find((c) => c.playerId === r.playerId && c.requestId === r.requestId);

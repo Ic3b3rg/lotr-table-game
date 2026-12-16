@@ -10,7 +10,7 @@ import { addresses } from './network';
 import { Store, publicSession } from './store';
 import { identity, joinPlayer, recoverPlayer, setIdentity } from './identity';
 import { performCommand } from './commands';
-import { RestoreSchema } from './backup-format';
+import { compactBackup, RestoreSchema } from './backup-format';
 import { catalogAsset } from './catalog';
 import { contentAsset } from './content-assets';
 import { ruleCatalog, ruleDocument } from './rules';
@@ -195,7 +195,8 @@ const server = createServer(async (req, res) => {
         'content-disposition',
         `attachment; filename="viaggi-${new Date().toISOString().slice(0, 10)}.json"`,
       );
-      return json(res, store.backup());
+      const backup = store.backup();
+      return json(res, url.searchParams.get('compact') === '1' ? compactBackup(backup) : backup);
     }
     if (req.method === 'POST' && url.pathname === '/api/restores') {
       if (!canManageBackups())
