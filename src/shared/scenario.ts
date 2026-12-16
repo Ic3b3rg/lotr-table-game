@@ -417,6 +417,7 @@ export const ScenarioActionSchema = z.discriminatedUnion('op', [
     recovery: SearchRecoverySchema.optional(),
     boon: BoonKindSchema.optional(),
     sprint: z.literal(1).optional(),
+    battleArrow: z.literal('random-active-agility-v1').optional(),
     battleSuffering: z
       .strictObject({
         amount: z.literal(2),

@@ -222,14 +222,24 @@ function checkAttack(
     fail('ATTACK_REPLACEMENT', 'La carta per sostituire la caratteristica non è disponibile.');
   return option!;
 }
+export function combatTestWindows(state: State) {
+  const a = combatArtifact(state);
+  return {
+    version: 'combat-windows-v1' as const,
+    roundId: state.round!.id,
+    artifactFingerprint: a.fingerprint,
+    clauses: a.compiled.clauses,
+    heroes: a.compiled.heroes,
+  };
+}
+
 export function openCombatPhysical(
   state: State,
   attempt: CombatAttempt,
   children: Extract<PhysicalProgram, { profile: 'source-fronts-v1' }>['children'],
   deferFrontier = false,
 ) {
-  const p = state.physical!,
-    a = combatArtifact(state);
+  const p = state.physical!;
   invariant(
     p.fronts && p.lastStand && p.version === 3 && !p.snapshot.active,
     'Combattimento senza consumer fisico completo.',
@@ -250,13 +260,7 @@ export function openCombatPhysical(
     limits: p.heroes.map(() => ({ kind: 'requires-capability', capability: 'source-derived' })),
     darknessHeroes: combatDarknessHeroes(state),
     ...(deferFrontier ? { deferFrontier: 'combat-frontier-v1' as const } : {}),
-    combat: {
-      version: 'combat-windows-v1',
-      roundId: state.round!.id,
-      artifactFingerprint: a.fingerprint,
-      clauses: a.compiled.clauses,
-      heroes: a.compiled.heroes,
-    },
+    combat: combatTestWindows(state),
     children,
   };
   const runId = cycleUUID({ combat: attempt.id, stage: attempt.stage, run: p.runs.length });

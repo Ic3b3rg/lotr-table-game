@@ -18,6 +18,7 @@ export function readyBattleRounds(
   t,
   {
     outcome = 'win',
+    arrow = false,
     sourceEdit = () => {},
     catalogEdit = () => {},
     weaponBody = '1 Success: 2 hits\n2 Successes: 4 hits',
@@ -49,7 +50,7 @@ export function readyBattleRounds(
       }
       for (const item of source.items) if (item.stat) item.body = weaponBody;
       sourceEdit(departure, source, pack, ...args);
-      attachBattleRounds(departure, source, pack, ...args);
+      attachBattleRounds(departure, source, pack, args[0], { arrow });
     },
   });
 }

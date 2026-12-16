@@ -4,12 +4,17 @@ import { reviewBattle } from './fixtures/battle-combat-review.mjs';
 import { attachBattleRounds } from './fixtures/battle-rounds.mjs';
 import { battleRuntime as runtime } from './battle-combat-runtime.mjs';
 
-export async function phaseState({ groups = false, sourceEdit = () => {}, heroCount = 3 } = {}) {
+export async function phaseState({
+  arrow = false,
+  groups = false,
+  sourceEdit = () => {},
+  heroCount = 3,
+} = {}) {
   const f = await reviewBattle({
     heroCount,
     sourceEdit: (...args) => {
       sourceEdit(...args);
-      attachBattleRounds(...args);
+      attachBattleRounds(...args, { arrow });
     },
   });
   const s = f.state,
