@@ -1,5 +1,5 @@
 import { EpisodeBoundarySchema } from './camp-departure';
-import { z } from 'zod';
+import * as z from 'zod';
 import { CombatIntentSchema, CombatStateSchema } from './combat-controller';
 import { ContentIdSchema } from './catalog';
 import { RoundSchema } from './rounds';

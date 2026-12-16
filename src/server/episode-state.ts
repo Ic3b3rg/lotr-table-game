@@ -242,7 +242,7 @@ export function activateEpisode(
   pumpBattleStartup(state);
   return receipt;
 }
-function boundaryReceipt(state: State, b: EpisodeBoundary): Receipt {
+function boundaryReceipt(b: EpisodeBoundary): Receipt {
   return {
     requestId: b.requestId,
     type: 'SCENARIO_INPUT',
@@ -424,7 +424,7 @@ export function validateEpisodeReceipts(
   invariant(
     stored &&
       stored.fingerprint === intentFingerprint(command) &&
-      digest(stored.receipt) === digest(boundaryReceipt(state, b)),
+      digest(stored.receipt) === digest(boundaryReceipt(b)),
     'Ricevuta del confine episodio incoerente.',
   );
   const { receipts } = replayEpisode(state, cycle),

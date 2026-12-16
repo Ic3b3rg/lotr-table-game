@@ -8,7 +8,7 @@ import { digest } from '../map-freeze/hash';
 import { invariant } from '../map-freeze/validate';
 import { definitionId } from '../shared/preparation';
 import type { PhysicalCounts, PhysicalInput, PhysicalActive } from '../shared/physical';
-import type { PhysicalState, PhysicalSnapshot, PhysicalEvidence } from './model';
+import type { PhysicalState, PhysicalSnapshot } from './model';
 import { PhysicalRandom } from './random';
 import {
   validateFrontArtifact,
@@ -16,7 +16,7 @@ import {
   type PersistentOp,
   type PolicyEffect,
 } from './front-program';
-import { FrontResourcesSchema, type FrontResources } from './front-state';
+import { FrontResourcesSchema } from './front-state';
 import { canResolveAlternative } from './front-feasibility';
 import { LastStandRuntime, type LastStandReaction } from './last-stand-runtime';
 import { validateLastStandArtifact } from './last-stand-program';
@@ -82,7 +82,6 @@ type Offer = {
   cost: string;
 };
 type Run = PhysicalState['runs'][number];
-type Hero = FrontResources['preparation']['heroes'][number];
 const empty = (): PhysicalCounts => ({ damage: 0, fear: 0 });
 const total = (c: PhysicalCounts) => c.damage + c.fear;
 const paused = Symbol('physical-front-paused');

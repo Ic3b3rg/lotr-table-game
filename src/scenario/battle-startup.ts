@@ -10,7 +10,6 @@ import {
   type SourceText,
 } from '../shared/scenario';
 import { JourneyDefinitionSchema } from '../shared/journey-map';
-import { verifyBattleMapArtifact } from '../battle-map';
 import { compileSourceDeployment } from '../combat/deployment-compiler';
 import { digest } from '../map-freeze/hash';
 import { invariant } from '../map-freeze/validate';
@@ -381,8 +380,8 @@ function request(state: State, kind: ScenarioRequest['kind'], value: string) {
 function entered(state: State, i: BattleInstruction) {
   const sc = state.scenario!,
     b = sc.battle!,
-    cap = sc.pack.manifest.battleStartup!,
-    g = battleGeometry(cap);
+    cap = sc.pack.manifest.battleStartup!;
+  battleGeometry(cap);
   sc.effects.push({
     id: `battle:${b.cursor}`,
     instanceId: 'principal',

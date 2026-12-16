@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 /** Printed source consequences; the acting hero comes from the encounter frame. */
 export const SearchRecoverySchema = z.discriminatedUnion('kind', [

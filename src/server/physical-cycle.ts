@@ -17,7 +17,6 @@ import { CycleIntentSchema, type CycleIntent, type CycleState } from '../shared/
 import type { Command, Receipt } from '../shared/protocol';
 import { CommandSchema } from '../shared/protocol';
 import type { State } from './state';
-import type { PhysicalState } from '../physical-resolution/model';
 import { boonEnemyPositions } from './physical-spatial';
 import type { PhysicalProgram } from '../shared/physical';
 import { answerPhysical, openPhysical, replayPhysical } from '../physical-resolution/runtime';

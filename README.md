@@ -45,19 +45,17 @@ I dati sono separati dal progetto: su Mac in `~/Library/Application Support/Lotr
 
 Da **Una copia del tavolo** si esporta un file JSON e si può ripristinarlo anche su un altro PC. Controllare il riepilogo e confermare: il ripristino sostituisce il tavolo corrente e richiede ai giocatori di recuperare il posto con il loro codice. Una copia non valida viene rifiutata senza sostituzione. Sul PC è possibile ripristinare anche un tavolo vuoto dalla vista `127.0.0.1`; dai telefoni occorre essere entrati nella sessione.
 
-La sezione **Prova il collegamento** serve solo a verificare una scelta condivisa: il gruppo si accorda su un segnale e una persona lo conferma. Non è ancora un'avventura né il motore delle regole.
-
-Se ci sono più indirizzi, scegliere quello della Wi-Fi/Ethernet condivisa con i telefoni. Le reti ospiti possono impedire la comunicazione tra dispositivi. Per cambiare porta impostare `LOTR_PORT`; `LOTR_BIND` seleziona l'indirizzo di ascolto (predefinito `0.0.0.0`, tutte le interfacce IPv4).
+Sotto il QR, **Usa un link o cambia rete** permette di scegliere la rete condivisa con i telefoni e copiare il link d’ingresso. Le reti ospiti possono impedire la comunicazione tra dispositivi. Per cambiare porta impostare `LOTR_PORT`; `LOTR_BIND` seleziona l'indirizzo di ascolto (predefinito `0.0.0.0`, tutte le interfacce IPv4).
 
 ## Cominciare insieme
 
 Il percorso guidato mostra il passo attuale e chi deve agire:
 
 1. Ognuno entra con il proprio nome dalla vista personale e conserva il codice.
-2. Un partecipante conferma quanti giocatori aspettare. Attendete tutti i posti previsti.
-3. Ognuno salva il proprio eroe; controllate ruolo e oggetti con **Configura**. In solitario scegliete da due a quattro eroi.
+2. Una persona preme **Conferma il gruppo da tre** dal telefono. Nei tavoli a numero libero sceglie prima quanti giocatori aspettare.
+3. Ognuno tocca un eroe libero e lo conferma. La mappa per tre include ruolo e oggetti. Negli altri tavoli usate **Configura** per cambiarli.
 4. Concordate le scelte e preparate insieme i mazzi. Gli eroi diventano fissi.
-5. Un partecipante conferma la collocazione nel tratto di mappa disponibile.
+5. Una persona crea la mappa dal telefono e avvia l’avventura. Il PC mostra i passaggi comuni.
 6. Iniziate il round, concordate l’ordine e gestite ciascun turno dalla vista del proprietario.
 
 **Guida al tavolo** resta nell’intestazione su PC e telefono: istruzioni, ricerca per argomento, regole dei comandi e limiti della versione. **Mostra tutti gli strumenti** apre catalogo, backup e strumenti secondari; **Torna al percorso guidato** riprende il passo reale senza cambiare il gioco. Le scelte locali non salvate restano nel modulo quando un compagno aggiorna il tavolo.

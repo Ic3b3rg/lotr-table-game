@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { transform } from './physical';
 import { parseSelectionInput } from '../map-selection/model';
 import { add, cubeKey, DIRECTIONS, edgeKey } from '../map-geometry/model';

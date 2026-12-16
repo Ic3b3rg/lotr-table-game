@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { SkillDefinitionSchema, type Catalog, type CampaignSkillDefinition } from './catalog';
 import { definitionId } from './preparation';
 

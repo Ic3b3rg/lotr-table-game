@@ -2,7 +2,7 @@ import { GeometryPackSchema } from '../map-assembly/model';
 import { PlacementPackSchema } from '../map-encounters/model';
 import { StoredFloatSchema } from '../map-selection/model';
 import { SourceRandomStateSchema } from '../map-generation/primitives';
-import { z } from 'zod';
+import * as z from 'zod';
 import { ContentIdSchema } from './catalog';
 import { CopyIdSchema } from './preparation';
 

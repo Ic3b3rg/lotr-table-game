@@ -12,7 +12,7 @@ import {
   CampPreparationInputs,
 } from './camp-preparation';
 import { CampItemsCapabilitySchema, CampItemInputSchema } from './camp-items';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   CampSkillsCapabilitySchema,
   CampSkillInputSchema,
