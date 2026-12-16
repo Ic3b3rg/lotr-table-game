@@ -60,6 +60,7 @@ export function createCompany(sync: () => Promise<void>) {
     const nextKey = `${session.generation}:${session.catalog?.id ?? ''}`;
     try {
       catalog = CatalogSchema.nullable().parse(await request('/api/catalog'));
+      element('.journey-heading').classList.toggle('loaded', Boolean(catalog));
       if (!catalog) {
         status.textContent = 'Le carte non sono ancora caricate su questo PC.';
         element('#catalog-browser').hidden = true;
@@ -87,6 +88,7 @@ export function createCompany(sync: () => Promise<void>) {
       }
       key = nextKey;
     } catch {
+      element('.journey-heading').classList.remove('loaded');
       status.textContent =
         'Non riesco a caricare le carte dal PC. Riprovo al prossimo collegamento.';
     } finally {
@@ -102,26 +104,17 @@ export function createCompany(sync: () => Promise<void>) {
     ) {
       const nextKey = `${session.generation}:${session.catalog?.id ?? ''}`;
       if (key !== nextKey && !loading) void load(session);
-      preparation.update(
-        session,
-        location.pathname === '/join' ? player : null,
-        catalog,
-        generationOffer.company,
-      );
-      combat.update(session, location.pathname === '/join' ? player : null, catalog);
-      rounds.update(session, location.pathname === '/join' ? player : null, catalog);
-      journeyMap.update(session, location.pathname === '/join' ? player : null, catalog);
-      skillTests.update(session, location.pathname === '/join' ? player : null, catalog);
-      scouting.update(session, location.pathname === '/join' ? player : null, catalog);
-      mapGeneration.update(session, location.pathname === '/join' ? player : null, generationOffer);
-      scenario.update(
-        session,
-        location.pathname === '/join' ? player : null,
-        catalog,
-        scenarioOffer,
-      );
+      const owner = location.pathname === '/join' ? player : null;
+      preparation.update(session, owner, catalog, generationOffer.company);
+      combat.update(session, owner, catalog);
+      rounds.update(session, owner, catalog);
+      journeyMap.update(session, owner, catalog);
+      skillTests.update(session, owner, catalog);
+      scouting.update(session, owner, catalog);
+      mapGeneration.update(session, owner, generationOffer);
+      scenario.update(session, owner, catalog, scenarioOffer);
       inventory.update(session, catalog);
-      conclusion.update(session, location.pathname === '/join' ? player : null, catalog);
+      conclusion.update(session, owner, catalog);
       if (session.scenario) {
         element('#rounds').hidden = session.scenario.phase !== 'action';
         element('#journey-map').hidden = !session.journey;

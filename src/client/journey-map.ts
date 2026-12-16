@@ -248,7 +248,7 @@ export function createJourneyMap(sync: () => Promise<void>) {
         ? 'Mappa di battaglia: dieci caselle. I muri segnati bloccano i passaggi; scegli una casella adiacente attraverso un collegamento libero. Piazzamenti e posizioni restano salvati.'
         : session.scenario
           ? 'La mappa mostra le tessere rivelate dall’avventura. Le tessere tratteggiate sono ancora da esplorare. Seleziona una casella adiacente per entrarvi; le posizioni e i collegamenti provengono dalla mappa salvata.'
-          : 'Tratto verificato in orientamento canonico. Generazione della mappa completa, esplorazione, nemici ed eventi dell’avventura seguiranno.';
+          : 'Questa mappa permette di provare il movimento. Seleziona una casella collegata per spostare il tuo eroe.';
       const nextMap = `${session.generation}:${session.journey?.id}:${JSON.stringify(session.scenario?.tiles)}:${session.scenario?.instances
         .filter((i) => i.visible)
         .map((i) => i.id)

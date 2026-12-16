@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const RuleIdSchema = z.enum(['manual', 'reference', 'faq', 'corrections']);
 export const RuleCatalogSchema = z

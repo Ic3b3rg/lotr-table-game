@@ -52,9 +52,8 @@ export function createPreparation(sync: () => Promise<void>, reader: CardReader)
     }
     const cancel = form.querySelector<HTMLElement>('.cancel-edit');
     if (cancel) cancel.hidden = false;
-    error.textContent =
-      'Salva o annulla queste modifiche prima di continuare con gli altri eroi o preparare i mazzi.';
-    error.hidden = false;
+    error.hidden = true;
+    reload.hidden = true;
   }
   function cancelButton() {
     const button = document.createElement('button');
@@ -294,26 +293,65 @@ export function createPreparation(sync: () => Promise<void>, reader: CardReader)
     }
     const session = current;
     const prepared = session.preparation?.status === 'prepared';
-    const heading = text('h3', prepared ? 'La compagnia è pronta.' : 'Prepara la tua compagnia.');
-    const description = text(
-      'p',
+    const ready =
+      session.preparation &&
+      session.players.length >= (company?.length ?? session.group?.expectedPlayers ?? 1) &&
+      !rosterProblem(
+        session.players.map((p) => p.id),
+        session.preparation,
+      );
+    const heading = text(
+      'h3',
       prepared
-        ? 'Eroi e mazzi sono salvati. Il gruppo può aprire la mappa e iniziare i round; il tavolo indica le azioni disponibili.'
-        : company
-          ? 'Mappa prestabilita per tre giocatori. Ognuno sceglie un eroe. Ruolo e oggetti iniziali sono inclusi. I mazzi verranno mescolati ora.'
+        ? 'La compagnia è pronta'
+        : ready && player
+          ? 'Prepara i mazzi'
           : player
-            ? (session.group?.expectedPlayers ?? session.players.length) === 1
-              ? 'Se giochi da solo, scegli da due a quattro eroi. Ogni eroe avrà il suo mazzo.'
-              : 'Scegli un eroe per persona. Proponiamo il suo ruolo e gli oggetti iniziali: apri Configura per controllarli o cambiarli, poi concordateli con il gruppo.'
-            : 'Consulta gli eroi o entra al tavolo per scegliere i tuoi.',
-      'company-help',
+            ? 'Eroi disponibili'
+            : 'Eroi della compagnia',
     );
-    root.replaceChildren(heading, description, error, reload);
+    root.replaceChildren(heading, error, reload);
+    if (!player && !prepared && !session.preparation?.heroes.length)
+      root.append(text('p', 'Le scelte dei giocatori appariranno qui.', 'company-help'));
+    if (player && !prepared && ready) {
+      const form = document.createElement('form');
+      form.className = 'prepare-company';
+      const label = document.createElement('label');
+      label.className = 'hero-choice';
+      const check = document.createElement('input');
+      check.type = 'checkbox';
+      check.required = true;
+      label.append(check, text('span', 'Il gruppo ha concordato eroi, ruoli ed equipaggiamento.'));
+      const button = document.createElement('button');
+      button.type = 'submit';
+      button.dataset.write = '';
+      button.className = 'company-action';
+      button.textContent = 'Prepara i mazzi della compagnia';
+      form.append(
+        label,
+        button,
+        text(
+          'p',
+          'La prima carta ruolo resta preparata. Le altre quattordici vengono mescolate. Dopo la conferma gli eroi sono fissati.',
+          'company-help',
+        ),
+      );
+      form.onsubmit = (event) => {
+        event.preventDefault();
+        if (dirty) {
+          error.textContent = 'Salva o annulla le modifiche prima di preparare i mazzi.';
+          error.hidden = false;
+          return;
+        }
+        void submit({ type: 'PREPARE_COMPANY', agreed: true });
+      };
+      root.append(form);
+    }
     if (player && !prepared) {
       const form = document.createElement('form');
       form.className = 'hero-selection';
       const fields = document.createElement('fieldset');
-      fields.append(text('legend', company ? 'Il tuo eroe' : 'I tuoi eroi'));
+      fields.setAttribute('aria-label', company ? 'Il tuo eroe' : 'I tuoi eroi');
       for (const hero of catalog.heroes) {
         const preset = company?.find((c) => c.heroId === hero.id);
         if (company && !preset) continue;
@@ -329,15 +367,10 @@ export function createPreparation(sync: () => Promise<void>, reader: CardReader)
         box.disabled = Boolean(assigned && assigned.playerId !== player.id);
         box.onchange = () => editForm(form);
         const role = catalog.roles.find((r) => r.id === preset?.roleId);
-        label.append(
-          box,
-          text(
-            'span',
-            hero.name.text +
-              (role ? ' · ' + role.name.text : '') +
-              (box.disabled ? ' · già scelto' : ''),
-          ),
-        );
+        const name = text('span', hero.name.text);
+        if (role) name.append(text('small', role.name.text));
+        if (box.disabled) name.append(text('small', 'Già scelto'));
+        label.append(box, picture(hero.portrait, '', 'company-miniature'), name);
         fields.append(label);
       }
       form.append(fields);
@@ -357,58 +390,6 @@ export function createPreparation(sync: () => Promise<void>, reader: CardReader)
     const party = text('div', '', 'company-heroes');
     for (const hero of session.preparation?.heroes ?? []) party.append(configuration(hero));
     root.append(party);
-    if (player && !prepared && session.preparation?.heroes.length) {
-      const form = document.createElement('form');
-      form.className = 'prepare-company';
-      const label = document.createElement('label');
-      label.className = 'hero-choice';
-      const check = document.createElement('input');
-      check.type = 'checkbox';
-      check.required = true;
-      label.append(check, text('span', 'Il gruppo ha concordato eroi, ruoli ed equipaggiamento.'));
-      const button = document.createElement('button');
-      button.type = 'submit';
-      button.dataset.write = '';
-      button.className = 'company-action';
-      button.textContent = 'Prepara i mazzi della compagnia';
-      const waiting = Boolean(
-        company
-          ? session.players.length < company.length
-          : session.group && session.players.length < session.group.expectedPlayers,
-      );
-      const incomplete = Boolean(
-        rosterProblem(
-          session.players.map((person) => person.id),
-          session.preparation,
-        ),
-      );
-      button.dataset.blocked = String(waiting || incomplete);
-      form.append(
-        label,
-        button,
-        text(
-          'p',
-          waiting
-            ? `Aspettate i compagni: presenti ${session.players.length} su ${company?.length ?? session.group!.expectedPlayers}.`
-            : incomplete
-              ? company
-                ? 'Ogni giocatore deve confermare il proprio eroe dal suo telefono.'
-                : 'Ogni giocatore deve avere il proprio eroe e ogni eroe deve avere un ruolo. In solitario servono da due a quattro eroi.'
-              : 'Tutti pronti? La prima carta ruolo resterà preparata. Le altre quattordici carte saranno mescolate e salvate. Dopo la conferma gli eroi sono fissati.',
-          'company-help',
-        ),
-      );
-      form.onsubmit = (event) => {
-        event.preventDefault();
-        if (dirty) {
-          error.textContent = 'Salva o annulla le modifiche prima di preparare i mazzi.';
-          error.hidden = false;
-          return;
-        }
-        void submit({ type: 'PREPARE_COMPANY', agreed: true });
-      };
-      root.append(form);
-    }
     element('#hero-catalog').hidden = prepared;
   }
   return {

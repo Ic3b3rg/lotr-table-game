@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { ContentIdSchema, CampaignSkillDefinitionSchema, type Catalog } from './catalog';
 import type { SkillTest } from './skill-tests';
 import type { Scouting } from './scouting';

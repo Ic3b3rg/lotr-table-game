@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { HashSchema, SourceSchema, VectorSchema } from './generated-map';
 
 const count = z.int().min(0).max(10000);

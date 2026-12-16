@@ -4,6 +4,11 @@ import { randomIntent, request, RequestError } from './api';
 import { action } from './actions';
 import { element } from './dom';
 
+export function needsRecovery(session: Session, fixedSize?: number) {
+  const capacity = fixedSize ?? session.group?.expectedPlayers ?? 5;
+  return session.preparation?.status === 'prepared' || session.players.length >= capacity;
+}
+
 export function personalView(sync: () => Promise<void>) {
   let generation = '';
   let pendingJoin: z.infer<typeof JoinSchema> | null = null;
@@ -28,15 +33,22 @@ export function personalView(sync: () => Promise<void>) {
       };
       const code = element<HTMLInputElement>('#my-code');
       code.value = pendingJoin.recoveryCode.match(/.{4}/g)?.join('-') ?? pendingJoin.recoveryCode;
-      element('#recovery-note').hidden = false;
       try {
         await request('/api/players', pendingJoin);
+        element('#recovery-note').hidden = false;
         pendingJoin = null;
         await sync();
-        element('#personal-title').focus();
+        element('#start-title').focus();
       } catch (cause) {
         showError(cause);
-        if (cause instanceof RequestError) pendingJoin = null;
+        if (cause instanceof RequestError) {
+          element('#recovery-note').hidden = true;
+          code.value = '';
+          pendingJoin = null;
+        } else {
+          // A lost response can still mean the PC saved this seat.
+          element('#recovery-note').hidden = false;
+        }
       }
     });
   });
@@ -52,7 +64,7 @@ export function personalView(sync: () => Promise<void>) {
         element<HTMLInputElement>('#recover-code').value = '';
         element<HTMLDetailsElement>('#recover-details').open = false;
         await sync();
-        element('#personal-title').focus();
+        element('#start-title').focus();
       } catch (cause) {
         showError(cause);
       }
@@ -62,7 +74,8 @@ export function personalView(sync: () => Promise<void>) {
     if (event.target instanceof HTMLInputElement) event.target.select();
   });
   return {
-    update(session: Session, player: Player | null) {
+    update(session: Session, player: Player | null, fixedSize?: number) {
+      const full = needsRecovery(session, fixedSize);
       if (generation && generation !== session.generation) {
         pendingJoin = null;
         element('#recovery-note').hidden = true;
@@ -72,23 +85,14 @@ export function personalView(sync: () => Promise<void>) {
         element('#notice').hidden = false;
       }
       generation = session.generation;
-      const full = Boolean(
-        session.group && session.players.length >= session.group.expectedPlayers,
-      );
-      const prepared = session.preparation?.status === 'prepared';
-      element('#join-form').hidden = Boolean(player) || full || prepared;
+      element('#join-form').hidden = Boolean(player) || full;
       element('#joined').hidden = !player;
       element('#recover-details').hidden = Boolean(player);
       element('#personal-title').textContent = player
         ? 'Il tuo posto è pronto.'
-        : full || prepared
+        : full
           ? 'Riprendi il tuo posto.'
           : 'Come ti chiami?';
-      element('#personal-next').textContent = player
-        ? 'Il passo attuale qui sopra indica cosa fare adesso. Conserva il codice se è ancora visibile qui sotto.'
-        : full || prepared
-          ? 'Il gruppo è già al tavolo. Usa il codice personale ricevuto al primo ingresso; non serve un nuovo giocatore.'
-          : 'Ogni persona entra da un browser o dispositivo diverso.';
       element('#welcome').textContent = player?.name ?? '';
       if (previousPlayer && !player) element('#recovery-note').hidden = true;
       previousPlayer = player?.id ?? null;

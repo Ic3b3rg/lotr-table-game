@@ -12,7 +12,7 @@ import { preparationProblem } from '../shared/preparation';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import type { State } from '../server/state';
-import type { Scenario, ScenarioAction, ScenarioPack, ScenarioRequest } from '../shared/scenario';
+import type { ScenarioAction, ScenarioPack, ScenarioRequest } from '../shared/scenario';
 import type { PhysicalActive } from '../shared/physical';
 import { PHYSICAL_CONTENT_LIMITS } from '../physical-content/model';
 import {

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { NegatedSufferingSchema } from './negated-suffering';
 import { HashSchema, SourceSchema } from './generated-map';
 

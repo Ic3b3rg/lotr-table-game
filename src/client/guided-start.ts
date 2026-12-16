@@ -7,6 +7,7 @@ import { refreshActions } from './actions';
 import { element } from './dom';
 import { createGameActions } from './game-actions';
 import { createGuide } from './guide';
+import { needsRecovery } from './personal';
 
 export function createGuidedStart(sync: () => Promise<void>) {
   const personal = location.pathname === '/join';
@@ -15,7 +16,6 @@ export function createGuidedStart(sync: () => Promise<void>) {
   const action = element<HTMLAnchorElement>('#start-action');
   const settings = element<HTMLDetailsElement>('#group-settings');
   const size = element<HTMLSelectElement>('#group-size');
-  const agreed = element<HTMLInputElement>('#group-agreed');
   const toggle = element<HTMLButtonElement>('#toggle-tools');
   let current: Session | null = null;
   let groupKey = '';
@@ -88,17 +88,15 @@ export function createGuidedStart(sync: () => Promise<void>) {
   };
   element<HTMLFormElement>('#group-form').onsubmit = (event) => {
     event.preventDefault();
-    if (agreed.checked)
-      void commands
-        .submit({ type: 'SET_GROUP_SIZE', playerCount: Number(size.value), agreed: true }, true)
-        .then((completed) => {
-          if (completed) {
-            groupDirty = false;
-            agreed.checked = false;
-            settings.open = false;
-            title.focus();
-          }
-        });
+    void commands
+      .submit({ type: 'SET_GROUP_SIZE', playerCount: Number(size.value), agreed: true }, true)
+      .then((completed) => {
+        if (completed) {
+          groupDirty = false;
+          settings.open = false;
+          title.focus();
+        }
+      });
   };
 
   return {
@@ -143,11 +141,11 @@ export function createGuidedStart(sync: () => Promise<void>) {
       let label: string;
       if (!prepared && !session.players.length) {
         step = 1;
-        heading = 'Prendete posto al tavolo';
+        heading = personal ? 'Prendi posto al tavolo' : 'Riunite la compagnia';
         topic = 'start';
         message = personal
-          ? 'Inserisci il tuo nome qui sotto. Conserva il codice personale: ti servirà se cambi dispositivo.'
-          : 'Collegate i telefoni alla rete Wi-Fi del PC. Ognuno inquadra il QR e inserisce il proprio nome. Il PC mostra il tavolo e salva la partita.';
+          ? 'Scegli il nome che vedranno i tuoi compagni.'
+          : 'Entrate dal telefono, poi scegliete un eroe a testa.';
         target = personal ? '#player-name' : '#invitation';
         label = personal ? 'Inserisci il tuo nome' : 'Mostra il QR e l’ingresso';
       } else if (!prepared && (!expected || waiting)) {
@@ -180,7 +178,7 @@ export function createGuidedStart(sync: () => Promise<void>) {
         heading = ready ? 'Confermate insieme la compagnia' : 'Scegliete eroi, ruoli e oggetti';
         topic = 'heroes';
         message = ready
-          ? 'Tutti hanno scelto. Controllate ruoli e oggetti qui sotto. Un partecipante conferma l’accordo e prepara tutti i mazzi; poi gli eroi saranno fissati.'
+          ? 'Controllate ruoli e oggetti. Una persona conferma dal telefono e prepara i mazzi per tutti.'
           : identity
             ? myHeroes.length
               ? 'Hai scelto il tuo eroe. Controlla ruolo e oggetti con Configura. Aspettate che tutti abbiano un eroe e un ruolo distinto.'
@@ -631,32 +629,34 @@ export function createGuidedStart(sync: () => Promise<void>) {
         topic = 'camp';
       }
       if (personal && !identity && session.players.length) {
+        const recover = needsRecovery(session, generationOffer.company?.length);
         step = 1;
-        heading =
-          prepared || (expected && !waiting) ? 'Recupera il tuo posto' : 'Prendi il tuo posto';
-        topic = 'recovery';
-        message =
-          prepared || (expected && !waiting)
-            ? 'Il gruppo è già al tavolo. Se hai già partecipato, inserisci il tuo codice personale. Non serve un nuovo giocatore.'
-            : 'Inserisci il tuo nome qui sotto, oppure recupera il tuo posto con il codice personale.';
-        target = prepared || (expected && !waiting) ? '#recover-code' : '#player-name';
-        label = 'Vai al tuo posto';
+        heading = recover ? 'Recupera il tuo posto' : 'Prendi posto al tavolo';
+        topic = recover ? 'recovery' : 'start';
+        message = recover
+          ? 'Il gruppo è al completo. Inserisci il codice ricevuto al primo ingresso.'
+          : 'Scegli il nome che vedranno i tuoi compagni.';
+        target = recover ? '#recover-code' : '#player-name';
+        label = 'Inserisci il codice personale';
       }
       if (!prepared && generationOffer.company) {
-        if (!expected && identity) {
-          heading = 'Confermate il tavolo da tre';
-          message =
-            'Questa avventura usa una mappa prestabilita per tre giocatori. Confermate il gruppo, poi scegliete un eroe ciascuno.';
+        if (!expected && (identity || (!personal && session.players.length))) {
+          heading = 'Confermate il gruppo';
+          message = identity
+            ? 'Questa avventura è per tre giocatori. Basta una conferma per tutti.'
+            : 'Uno dei giocatori deve confermare il gruppo sul telefono. Gli altri possono già entrare.';
         } else if (expected && !waiting && !ready && (identity || !personal)) {
-          heading = 'Scegliete un eroe ciascuno';
+          heading = identity
+            ? myHeroes.length
+              ? 'Il tuo eroe è pronto'
+              : 'Scegli il tuo eroe'
+            : 'Scegliete un eroe ciascuno';
           if (identity)
             message = myHeroes.length
-              ? 'Il tuo eroe è pronto. Aspetta che anche gli altri scelgano il proprio.'
-              : 'Scegli un eroe libero e confermalo. Il ruolo e gli oggetti sono già assegnati per questa mappa.';
+              ? 'Aspetta che anche gli altri scelgano il proprio eroe.'
+              : 'Tocca un eroe e conferma. Ruolo e oggetti sono già assegnati.';
         }
       }
-      element('#start-progress').lastElementChild!.textContent =
-        session.mapGeneration || generationOffer.kind !== 'legacy' ? 'Avventura' : 'Gioca';
       document.body.dataset.step = String(step);
       document.body.dataset.scenario = session.scenario?.phase ?? '';
       document.body.dataset.phase = session.round?.phase ?? '';
@@ -665,6 +665,12 @@ export function createGuidedStart(sync: () => Promise<void>) {
       document.body.dataset.test = String(session.skillTest?.status === 'converting');
       title.textContent = heading;
       if (instruction.textContent !== message) instruction.textContent = message;
+      action.hidden =
+        target === '#invitation' ||
+        target === '#player-name' ||
+        target === '#group-size' ||
+        target === '#company-preparation' ||
+        target === '#adventure-generation';
       action.href = target;
       action.textContent = label;
       action.onclick = () => {
@@ -681,24 +687,24 @@ export function createGuidedStart(sync: () => Promise<void>) {
         else node.removeAttribute('aria-current');
         node.classList.toggle('step-done', index < step - 1);
       });
-      settings.hidden = !identity || prepared;
-      for (const option of size.options)
-        option.disabled =
-          !!generationOffer.company && option.value !== String(generationOffer.company.length);
-      const nextGroup = `${session.generation}:${identity?.id}:${expected}`;
+      const fixed = generationOffer.company?.length;
+      settings.hidden = !identity || prepared || Boolean(fixed && expected);
+      size.hidden = element('#size-label').hidden = Boolean(fixed);
+      element('#set-group').textContent = fixed
+        ? 'Conferma il gruppo da tre'
+        : 'Conferma per tutto il gruppo';
+      const nextGroup = `${session.generation}:${identity?.id}:${expected}:${fixed}`;
       if (groupKey !== nextGroup) {
         if (!groupDirty || !identity) {
           groupDirty = false;
-          if (expected) size.value = String(expected);
-          else size.value = '3';
-          agreed.checked = false;
+          size.value = String(fixed ?? expected ?? 3);
           settings.open = !expected;
         }
         groupKey = nextGroup;
       }
       cancelGroup.hidden = !groupDirty;
       element('#group-summary').textContent = generationOffer.company
-        ? 'Avventura per tre giocatori'
+        ? 'Conferma dal telefono'
         : expected
           ? `Giocherete in ${expected} · modifica prima di preparare`
           : 'Quanti giocatori siete?';
@@ -708,11 +714,9 @@ export function createGuidedStart(sync: () => Promise<void>) {
           : expected
             ? `Presenti ${session.players.length} su ${expected}. Gli ingressi e le scelte già salvate saranno conservati.`
             : 'Un solo partecipante conferma per tutto il gruppo.';
+      element('#group-status').hidden = Boolean(fixed);
       if (element('#group-status').textContent !== groupStatus)
         element('#group-status').textContent = groupStatus;
-      element('#screen-help').textContent = personal
-        ? 'La tua vista personale: scegli il tuo eroe e gestisci il suo turno. Il PC mostra il tavolo a tutti.'
-        : 'Il PC mostra il tavolo. Ogni giocatore partecipa dalla propria vista personale.';
       const focused = document.activeElement;
       if (
         focused instanceof HTMLElement &&

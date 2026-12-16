@@ -64,6 +64,7 @@ await build({
   entryPoints: ['src/client/app.ts'],
   bundle: true,
   platform: 'browser',
+  minify: true,
   format: 'esm',
   target: ['safari15', 'chrome100'],
   outfile: 'dist/public/app.js',
@@ -72,5 +73,3 @@ await cp('src/client/index.html', 'dist/public/index.html');
 await cp('src/client/style.css', 'dist/public/style.css');
 
 await cp('src/client/assets', 'dist/public/assets', { recursive: true });
-
-await import('./build-table.mjs');

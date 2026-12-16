@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { ContentIdSchema, CampaignSkillDefinitionSchema } from './catalog';
 import { HashSchema, SourceSchema, Int32Schema, VectorSchema } from './generated-map';
 import { DeploymentSourceSchema } from './deployment';

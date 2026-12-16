@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { ContentIdSchema, type Catalog } from './catalog';
 import { CopyIdSchema, type Preparation } from './preparation';
 import type { Scouting } from './scouting';

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import type { Preparation } from './preparation';
 
 export const GroupSchema = z.strictObject({ expectedPlayers: z.int().min(1).max(5) });

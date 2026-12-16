@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { StatSchema } from './skill-tests';
 
 /** Source-directed suffering with a test to negate, never a binary pass/fail test. */

@@ -10,7 +10,7 @@ import { CampItemInputSchema, CampItemReceiptSchema } from './camp-items';
 import { ScenarioViewSchema, EncounterIntentSchema, SourceSprintInputSchema } from './scenario';
 import { CycleAnswerSchema } from './physical-cycle';
 import { PhysicalInputSchema, PhysicalViewSchema } from './physical';
-import { z } from 'zod';
+import * as z from 'zod';
 import { CampSkillInputSchema, CampSkillReceiptSchema } from './camp-skills';
 import { CombatIntentSchema, CombatViewSchema, ResumedJourneySchema } from './combat-controller';
 import { CatalogSummarySchema, ContentIdSchema } from './catalog';

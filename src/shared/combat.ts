@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { HashSchema, SourceSchema } from './generated-map';
 import { ContentIdSchema } from './catalog';
 import { StatSchema } from './skill-tests';
