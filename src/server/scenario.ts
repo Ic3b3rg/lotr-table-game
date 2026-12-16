@@ -279,21 +279,9 @@ export function allowScenarioPlay(state: State, command: Command) {
       'L’avventura è conclusa. Proseguite insieme verso il campo; turni, esplorazioni e attacchi sono terminati.',
     );
   }
-  if (sc.journeyStartup && !journeyMain(state)) {
+  if (sc.journeyStartup && !journeyMain(state) && !isFifthJourney(state)) {
     if (command.type === 'SCENARIO_INPUT' && sc.pending) return;
     if (command.type === 'CYCLE_INPUT' && state.physical?.cycle?.pending) return;
-    if (
-      isFifthJourney(state) &&
-      sc.journeyStartup.stage === 'action' &&
-      !sc.pending &&
-      (command.type === 'START_ATTACK' ||
-        (command.type === 'INTERACT_SCENARIO' &&
-          !state.combat?.active &&
-          !state.combat?.operation &&
-          !state.physical?.snapshot.active) ||
-        (command.type === 'COMBAT_INPUT' && state.combat?.active))
-    )
-      return;
     if (command.type === 'COMBAT_INPUT' && state.combat?.operation) return;
     if (!['START_TURN', 'END_TURN', 'START_TRAVEL', 'MOVE_HERO'].includes(command.type))
       throw new ApiError(
@@ -307,7 +295,7 @@ export function allowScenarioPlay(state: State, command: Command) {
   const original =
     sc.pack.manifest.scope === 'original-encounter-v1' &&
     state.physical?.cycle &&
-    (initialSourceCycle(state.physical.cycle) || !!journeyMain(state));
+    (initialSourceCycle(state.physical.cycle) || !!journeyMain(state) || isFifthJourney(state));
   if (sc.battle) {
     const inn = sc.pack.manifest.battleStartup?.version === 'source-camp-departure-A4-v1';
     if (

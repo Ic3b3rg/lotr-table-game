@@ -32,6 +32,18 @@ export function bindFifthJourney(
       map.context.adventureSource === target.model,
     'Catalogo o regole del viaggio precedente assenti.',
   );
+  // Use the full catalog frozen at the second camp, not the subset drawn
+  // on the third journey. An unexplored tile can be new to the company.
+  const second = state.episodes![1]!.scenario!.pack.manifest.campDeparture;
+  invariant(
+    second?.version === 'source-camp-departure-A3-v2' && common.exploration,
+    'Catalogo di esplorazione mancante.',
+  );
+  const template = ScenarioPackSchema.parse(second.startup.pack).manifest.exploration;
+  invariant(
+    template && template.definition === common.exploration.definition,
+    'Modello di esplorazione diverso dal viaggio precedente.',
+  );
   const deployment = compileSourceDeployment(fifth.deployment);
   const projectionFingerprint = map.fingerprint;
   const combat = compileCombatClosure({ ...fifth.combat, projectionFingerprint });
@@ -46,8 +58,13 @@ export function bindFifthJourney(
   const principal = {
     source: target.principal,
     initial: 0,
-    handlers: { SCENARIO_BEGIN: 4 },
-    variables: [],
+    handlers: {
+      SCENARIO_BEGIN: 4,
+      ADVENTURE_END_VICTORY: 7,
+      ADVENTURE_END_FAILURE: 35,
+      ADJACENT_TILE_EXPLORED: 22,
+    },
+    variables: [{ name: 'AdjacentSectionId', type: 'int', value: 0 }],
     states: [
       step(0, []),
       step(4, [{ op: 'threat', source: firstEvent.source, threshold: 25 }], 2),
@@ -87,6 +104,50 @@ export function bindFifthJourney(
         1,
       ),
       step(1, [{ op: 'release' }]),
+      step(
+        22,
+        [
+          {
+            op: 'switchInt',
+            value: { kind: 'variable', ref: { scope: 'local', name: 'AdjacentSectionId' } },
+            cases: [6, 3, 4].map((n) => ({
+              equals: { kind: 'literal' as const, value: n },
+              event: String(n),
+            })),
+          },
+        ],
+        { '3': 23, '4': 24, '6': 25, FINISHED: 26 },
+      ),
+      ...[3, 4, 6].map((sectionId, n) =>
+        step(
+          23 + n,
+          [{ op: 'section', sectionId, text: text(story.start.replace('{0}', '{tile}')) }],
+          26,
+        ),
+      ),
+      step(26, [{ op: 'release' }]),
+      step(35, [message(story.defeat[0])], 8),
+      step(8, [message(story.defeat[1])], 34),
+      step(
+        34,
+        [message(story.defeat[2]), { op: 'awardXP', amount: 3 }, { op: 'lore', amount: 1 }],
+        9,
+      ),
+      step(9, [{ op: 'nextAdventure', id: 6, source: story.next.source }, { op: 'proceed' }], 10),
+      step(
+        7,
+        [
+          { op: 'set', target: { scope: 'global', name: story.won }, value: true },
+          message(story.victory[0]),
+        ],
+        33,
+      ),
+      step(
+        33,
+        [message(story.victory[1]), { op: 'awardXP', amount: 4 }, { op: 'lore', amount: 2 }],
+        9,
+      ),
+      step(10, [{ op: 'stop' }]),
     ],
   };
   const globals = previous.globals.filter((v) =>
@@ -96,6 +157,7 @@ export function bindFifthJourney(
       common.followup!.enemyPointsBinding,
     ].includes(v.name),
   );
+  globals.push({ name: story.won, type: 'bool', value: false });
   const tiles = map.sections.flatMap((s) => s.tiles);
   const explorationNodes = tiles.map((t) => {
     const n = common.journeyStartup!.explorationNodes.find((row) => row.tileSource === t.source);
@@ -127,7 +189,7 @@ export function bindFifthJourney(
     invariant(row, 'Incontro fuori dal catalogo della compagnia.');
     return row;
   });
-  const selected = new Set(prefabs.map((p) => p.fsmSource));
+  const selected = new Set([template.definition, ...prefabs.map((p) => p.fsmSource)]);
   const { source, definition, ...event } = firstEvent;
   const captain = sites.find((s) => s.encounterId === 100800)!;
   const logic = opening.captain.logic!;
@@ -191,18 +253,160 @@ export function bindFifthJourney(
         [{ op: 'objective', id: 2, text: text(q.objective) }, message(q.objective, 'objective')],
         21,
       ),
-      step(21, []),
+      step(21, [{ op: 'hideNode' }, { op: 'stop' }]),
     ],
   };
-  const idle = (source: string) => ({
-    source,
-    initial: 0,
-    handlers: {},
-    variables: [],
-    states: [step(0, [])],
-  });
+  const revealSites = sites
+    .filter((s) => s !== captain)
+    .map((s) => {
+      const spawn = [
+        { id: 100802, points: 5, section: 3, story: story.reinforce[0] },
+        { id: 100803, points: 6, section: 2, story: story.reinforce[1] },
+        { id: 100804, points: 6, section: 4, story: story.reinforce[2] },
+        { id: 100806, points: 12, section: 5, story: story.reinforce[3] },
+      ].find((r) => r.id === s.encounterId);
+      const confirm = (line: string, label = story.searchLabel) => ({
+        op: 'confirm' as const,
+        text: text(line),
+        label: text(label),
+        cancelLabel: text(story.cancel),
+        confirmEvent: 'yes',
+        cancelEvent: 'no',
+      });
+      const points = { scope: 'local' as const, name: 'EP' };
+      const entrance = story.entrance,
+        pool = story.pool,
+        count = map.context.heroes.length;
+      const site =
+        s.encounterId === 100803
+          ? story.sites[0]
+          : s.encounterId === 100804
+            ? story.sites[1]
+            : null;
+      const test = (line: string, stat: 'spirit' | 'wit' | 'agility' | 'wisdom', sum: boolean) => ({
+        op: 'challenge' as const,
+        text: text(line),
+        stat,
+        sum: sum
+          ? { scope: 'local' as const, name: 'result' }
+          : { kind: 'literal' as const, value: 0 },
+        bounds: [
+          { maximum: count, event: 'fail' },
+          { maximum: 6, event: 'pass' },
+        ],
+      });
+      const stat = s.encounterId === 100803 ? 'wit' : 'spirit';
+      const steps = site
+        ? [
+            step(10, [confirm(site.intro)], { yes: 11, no: 2 }),
+            step(11, [test(site.test, stat, true)], { fail: 12, pass: 16 }),
+            step(12, [message(site.fail)], 19),
+            step(19, [message(site.outro)], 13),
+            step(13, [], { 'NODE CLICKED': 14 }),
+            step(14, [confirm(site.again)], { yes: 15, no: 13 }),
+            step(15, [test(site.retry, stat, true)], {
+              fail: s.encounterId === 100803 ? 19 : 12,
+              pass: 16,
+            }),
+            step(16, [message(site.pass)], 17),
+            step(
+              17,
+              [
+                {
+                  op: 'chooseHero',
+                  text: text(story.owner),
+                  target: { scope: 'local', name: 'recipient' },
+                },
+              ],
+              18,
+            ),
+            step(
+              18,
+              [{ op: 'scepter', first: text(story.objective3), last: text(story.objective4) }],
+              { first: 20, last: 21, done: 22 },
+            ),
+            step(20, [message(story.first)], 23),
+            step(23, [message(story.objective3, 'objective')], 22),
+            step(21, [message(story.objective4, 'objective')], 22),
+            step(22, [{ op: 'hideNode' }, { op: 'stop' }]),
+          ]
+        : s.encounterId === 100805
+          ? [
+              step(10, [confirm(entrance.intro, entrance.label)], { yes: 11, no: 2 }),
+              step(11, [{ op: 'entrance' }], { '0': 12, '1': 13, '2': 14 }),
+              ...entrance.trials.flatMap((t, n) => [
+                step(
+                  12 + n,
+                  [test(t.test, (['wisdom', 'agility', 'spirit'] as const)[n]!, false)],
+                  { pass: 15 + n, fail: 18 + n },
+                ),
+                step(15 + n, [message(t.pass)], 21),
+                step(18 + n, [message(t.fail)], 2),
+              ]),
+              step(21, [message(entrance.reveal)], 22),
+              step(
+                22,
+                [{ op: 'section', sectionId: 5, text: text(story.start.replace('{0}', '{tile}')) }],
+                23,
+              ),
+              step(23, [message(entrance.end), { op: 'hideNode' }, { op: 'stop' }]),
+            ]
+          : s.encounterId === 100806
+            ? [
+                step(10, [confirm(pool.intro, pool.label)], { yes: 11, no: 2 }),
+                step(11, [{ op: 'pool' }], { wrong: 12, victory: 13 }),
+                step(12, [message(pool.wrong)], 2),
+                step(13, [{ op: 'endGame', success: true }, { op: 'stop' }]),
+              ]
+            : [];
+      return {
+        source: s.fsmSource,
+        initial: 2,
+        handlers: { REVEALED: 0 },
+        variables: [
+          { name: 'EP', type: 'int', value: 0 },
+          { name: 'recipient', type: 'int', value: -1 },
+          { name: 'result', type: 'int', value: 0 },
+        ],
+        states: [
+          step(2, [], steps.length ? { 'NODE CLICKED': 10 } : {}),
+          ...steps,
+          step(0, [message(story.search)], spawn ? 3 : 1),
+          ...(spawn
+            ? [
+                step(
+                  3,
+                  [
+                    {
+                      op: 'multiplyInt',
+                      target: points,
+                      left: {
+                        kind: 'variable',
+                        ref: { scope: 'global', name: common.followup!.playerCountBinding },
+                      },
+                      right: { kind: 'literal', value: spawn.points },
+                    },
+                    {
+                      op: 'spawnRandom',
+                      points,
+                      text: text(spawn.story),
+                      excludeGameEnemyPoints: false,
+                      filter: { MustHaveAny: 0, MustHaveAll: 0, ExcludeIfAny: 0 },
+                      sections: [spawn.section],
+                    },
+                  ],
+                  1,
+                ),
+              ]
+            : []),
+          step(1, [{ op: 'release' }], 2),
+        ],
+      };
+    });
   const reserved = fifth.deployment.assets.find((a) => a.source === target.model)!.data
     .StartingEnemyReserveList as { Enemy: { m_PathID: number } }[];
+  const next = story.next;
+  invariant(common.failure && common.failure.next.id === 4, 'Conclusione precedente assente.');
   const pack = ScenarioPackSchema.parse({
     formatVersion: 1,
     algorithm: 'source-startup-ir-v1',
@@ -214,18 +418,53 @@ export function bindFifthJourney(
     timers: [],
     definitions: [
       principal,
-      idle(definition),
+      {
+        source: definition,
+        initial: 1,
+        handlers: { THREAT_EVENT_START: 0 },
+        variables: [],
+        states: [
+          step(1, []),
+          step(0, [{ ...message(story.fear), journeyFear: true }], 3),
+          step(3, [{ op: 'threat', source: fifth.secondEvent, threshold: 36 }], 2),
+          step(2, [{ op: 'stop' }]),
+        ],
+      },
       defeated,
       captive,
-      ...sites.filter((s) => s !== captain).map((s) => idle(s.fsmSource)),
+      ...revealSites,
       ...previous.definitions.filter((d) => selected.has(d.source)),
     ],
     manifest: {
       scope: 'original-encounter-v1',
       evidenceHash,
       prefabs,
-      playablePrefabs: [captain.source],
+      playablePrefabs: sites
+        .filter((s) => s === captain || s.encounterId >= 100803)
+        .map((s) => s.source),
+      failure: {
+        ...common.failure,
+        evidenceHash,
+        next: {
+          ...next,
+          id: 6,
+          type: 'journey',
+          restArea: 0,
+          name: text(next.name),
+          location: text(next.location),
+          story: text(next.story),
+        },
+      },
       startupPreparation: common.startupPreparation,
+      exploration: {
+        ...template,
+        evidenceHash,
+        tiles: tiles.map((t) => {
+          const row = template.tiles.find((r) => r.source === t.source);
+          invariant(row, 'Presentazione tessera assente.');
+          return row;
+        }),
+      },
       journeyStartup: {
         version: 'source-journey-startup-A5-v1',
         generatorHash: digest(fifth.generator),

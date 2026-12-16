@@ -154,6 +154,7 @@ const FrontChildSchema = z.discriminatedUnion('kind', [
   }),
   NegatedSufferingSchema.extend({
     kind: z.literal('group-suffer'),
+    negate: z.union([StatSchema, z.literal('unpreventable')]),
     hero: slot,
     heroes: z.array(slot).min(1).max(5),
   }),

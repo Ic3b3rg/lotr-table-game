@@ -1,3 +1,4 @@
+import { isFifthJourney } from '../scenario/fifth-opening';
 import {
   replayEpisode,
   validateEpisodeState,
@@ -412,7 +413,7 @@ function executeIntent(
   }
   if (c.type === 'EXPLORE_SCENARIO') {
     invariant(
-      initialSourceCycle(cycle) || journeyMain(state),
+      initialSourceCycle(cycle) || journeyMain(state) || isFifthJourney(state),
       'Esplorazione in un ledger storico.',
     );
     exploreScenario(

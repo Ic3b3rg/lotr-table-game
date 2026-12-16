@@ -77,10 +77,11 @@ export function createScenario(sync: () => Promise<void>, reader: CardReader) {
     const turnsEnded =
       sc?.pack.manifest.scope === 'original-encounter-v1' &&
       current.round?.heroes.every((h) => h.turnEnded);
-    const sourcePhases = !!sc?.pack.manifest.rounds || !!sc?.battleRound || !!sc?.mainMission;
+    const sourcePhases =
+      !!sc?.pack.manifest.rounds || !!sc?.battleRound || !!sc?.mainMission || !!sc?.patrol;
     const explorer =
       sc?.explorations?.attempts.find((a) => a.id === sc.explorations?.active) ||
-      sc?.mainMission?.exploring;
+      (sc?.mainMission ?? sc?.patrol)?.exploring;
     const searchOwner =
       q &&
       sc?.pack.manifest.searches?.encounters.some((e) =>
@@ -263,7 +264,7 @@ export function createScenario(sync: () => Promise<void>, reader: CardReader) {
       element('#scenario-limit').textContent =
         sc.phase === 'setup'
           ? 'Seguite le indicazioni sul PC. Ogni giocatore sceglie sul proprio telefono quali carte tenere.'
-          : 'Scegliete chi agisce. Potete viaggiare e attaccare. Dopo lo scontro raggiungete il segnalino per interrogare il capitano. La fase Ombra è in preparazione.';
+          : `Minaccia ${sc.patrol.threat} / ${sc.patrol.limit} · Sapienza ${sc.play?.lore ?? 0}. ${sc.objective?.id === 0 ? 'Sconfiggete il capitano e raggiungete il suo segnalino.' : sc.objective?.id === 1 ? 'Interrogate il capitano nella sua casella.' : 'Esplorate le rovine e cercate il lago. Al lago agisce chi custodisce uno scettro.'}`;
     if (sc?.mainMission)
       element('#scenario-limit').textContent =
         `Aiutate la raminga e seguite l’obiettivo. Minaccia ${sc.mainMission.threat} / ${sc.mainMission.limit} · frutti ancora da raccogliere ${sc.mainMission.remaining}. Attacchi, esplorazione, prove e Ombra seguono carte e conseguenze fino all’esito e al terzo campo. Gli altri incontri indicano gli effetti ancora in sviluppo prima di spendere azioni.`;
@@ -494,6 +495,7 @@ export function createScenario(sync: () => Promise<void>, reader: CardReader) {
         content?.id,
         sc?.play,
         sc?.mainMission,
+        sc?.patrol?.holders,
         sc?.pack.manifest.clues ? sc.globals[sc.pack.manifest.clues.counter.name] : null,
         sc?.instances.map((i) => [i.id, i.variables, i.stopped]),
         session.round?.heroes,
@@ -502,6 +504,17 @@ export function createScenario(sync: () => Promise<void>, reader: CardReader) {
       if (sc?.play && progressKey !== nextProgress) {
         progressKey = nextProgress;
         const summary = [];
+        if (sc.patrol)
+          for (const id of new Set(sc.patrol.holders)) {
+            const count = sc.patrol.holders.filter((h) => h === id).length;
+            summary.push(
+              text(
+                'p',
+                `${content?.heroes.find((h) => h.id === id)?.name.text ?? id} · ${count === 1 ? '1 scettro' : count + ' scettri'}`,
+                'company-help',
+              ),
+            );
+          }
         if (sc.mainMission) {
           const mission = sc.mainMission;
           summary.push(

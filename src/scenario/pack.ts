@@ -335,6 +335,8 @@ export function parseScenarioPack(raw: unknown) {
       );
       for (const a of s.actions) {
         validateSourceHandler(a, !!pack.manifest.journeyMain);
+        if (a.op === 'spawnRandom')
+          invariant(!a.sections?.some((n) => n > 3), 'Sezione nemici fuori dalla mappa.');
         invariant(
           pack.manifest.journeyStartup ||
             !(

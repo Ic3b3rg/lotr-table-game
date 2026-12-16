@@ -1,3 +1,5 @@
+import { PhysicalRandom } from '../physical-resolution/random';
+import { collectScepter, tryScepter } from './fifth-scepters';
 import { captainLogic, isFifthJourney } from '../scenario/fifth-opening';
 import { startBrawl } from './inn';
 import { investigation } from './fourth-opening';
@@ -370,7 +372,8 @@ function preflightContinuation(state: State, start: (work: State, probe: SourceP
       };
     try {
       start(work, probe);
-      if (work.scenario!.pack.manifest.lair || investigation(work)) advanceConclusion(work);
+      if (work.scenario!.pack.manifest.lair || investigation(work) || isFifthJourney(work))
+        advanceConclusion(work);
       for (let n = 0; work.scenario!.pending; n++) {
         invariant(n < 2000, 'Continuazione fonte ciclica.');
         const s = work.scenario!,
@@ -398,9 +401,7 @@ function preflightContinuation(state: State, start: (work: State, probe: SourceP
             : q.kind === 'hero-choice'
               ? {
                   kind: 'choose-hero' as const,
-                  heroId:
-                    work.preparation!.heroes[probeChoice(probe, work.preparation!.heroes.length)]!
-                      .heroId,
+                  heroId: q.options![probeChoice(probe, q.options!.length)]!.event,
                 }
               : q.kind === 'choice'
                 ? {
@@ -425,7 +426,8 @@ function preflightContinuation(state: State, start: (work: State, probe: SourceP
           answerCampaign(work, q.actorPlayerId ?? work.players[0]!.id, command);
         else
           resumeScenario(work, q.actorPlayerId ?? work.players[0]!.id, command, undefined, probe);
-        if (s.pack.manifest.lair || investigation(work)) advanceConclusion(work);
+        if (s.pack.manifest.lair || investigation(work) || isFifthJourney(work))
+          advanceConclusion(work);
       }
       invariant(
         !work.scenario!.tasks.length &&
@@ -506,13 +508,15 @@ function execute(
       );
     else if (a.op === 'challenge' || a.op === 'sourceTest') {
       const successes =
-          a.op === 'sourceTest' &&
-          (investigation(state) ||
-            baseProductsDefinition(sc.pack, i.definition) ||
-            itemDefinition(sc.pack, i.definition) ||
-            threatTokenDefinition(sc.pack, i.definition))
-            ? probeChoice(probe, 2) * a.target
-            : probeChoice(probe, 100),
+          a.op === 'challenge' && isFifthJourney(state)
+            ? probeChoice(probe, 2) * 99
+            : a.op === 'sourceTest' &&
+                (investigation(state) ||
+                  baseProductsDefinition(sc.pack, i.definition) ||
+                  itemDefinition(sc.pack, i.definition) ||
+                  threatTokenDefinition(sc.pack, i.definition))
+              ? probeChoice(probe, 2) * a.target
+              : probeChoice(probe, 100),
         event =
           a.op === 'challenge'
             ? challengeResult(state, i, a, successes).event
@@ -716,16 +720,28 @@ function execute(
         action: a.index,
         kind: 'hero-choice',
         text: a.text,
-        options: state.preparation!.heroes.map((h) => ({
-          event: h.heroId,
-          label: [
-            {
-              kind: 'text',
-              style: 'plain',
-              text: state.content!.heroes.find((d) => d.id === h.heroId)!.name.text,
-            },
-          ],
-        })),
+        options: state
+          .preparation!.heroes.filter(
+            (h) =>
+              !isFifthJourney(state) ||
+              state.journey!.heroes.some(
+                (pos) =>
+                  pos.heroId === h.heroId &&
+                  !pos.removed &&
+                  pos.spaceId ===
+                    state.journey!.heroes.find((p) => p.heroId === actor.heroId)!.spaceId,
+              ),
+          )
+          .map((h) => ({
+            event: h.heroId,
+            label: [
+              {
+                kind: 'text',
+                style: 'plain',
+                text: state.content!.heroes.find((d) => d.id === h.heroId)!.name.text,
+              },
+            ],
+          })),
         heroId: actor.heroId,
         actorPlayerId: actor.playerId,
         stage: 'ready',
@@ -744,6 +760,55 @@ function execute(
         return;
       }
       break;
+    case 'scepter':
+    case 'pool':
+    case 'entrance': {
+      const actor = sc.play?.attempts.find((row) => row.id === sc.play?.active);
+      const site = sc.pack.manifest.prefabs.find((row) => row.source === i.prefab);
+      invariant(
+        isFifthJourney(state) && actor?.instanceId === i.id && site && sc.scepters,
+        'Ricerca senza eroe o segnalino.',
+      );
+      if (a.op === 'scepter') {
+        const recipient = state.preparation!.heroes[Number(i.variables.recipient)]!;
+        const result = collectScepter(
+          sc.scepters,
+          state.journey!.heroes,
+          site.encounterId,
+          actor.heroId,
+          recipient.heroId,
+        );
+        sc.play!.lore += result.lore;
+        const key = sc.pack.manifest.rounds!.bindings.threat;
+        sc.globals[key] = Math.max(0, Number(sc.globals[key]) + result.threat);
+        if (result.objective)
+          sc.objective = { id: result.objective, text: result.objective === 3 ? a.first : a.last };
+        complete(i, a.index);
+        invariant(
+          send(sc, i, result.objective === 3 ? 'first' : result.objective === 4 ? 'last' : 'done'),
+          'Manca il seguito dello scettro.',
+        );
+        return;
+      }
+      if (a.op === 'pool') {
+        invariant(site.encounterId === 100806, 'Lago in una casella errata.');
+        const result = tryScepter(sc.scepters, state.journey!.heroes, actor.heroId);
+        complete(i, a.index);
+        invariant(send(sc, i, result), 'Esito del lago assente.');
+        return;
+      }
+      invariant(site.encounterId === 100805, 'Passaggio fuori dalla propria casella.');
+      const rng = new PhysicalRandom(
+        digest({
+          stream: 'journey5-entrance-v1',
+          entropy: state.physical!.entropy,
+          entry: i.entry,
+        }),
+      );
+      complete(i, a.index);
+      invariant(send(sc, i, String(rng.index(3))), 'Prova del passaggio assente.');
+      return;
+    }
     case 'endGame':
       invariant(requestId, 'Segnale del covo senza comando fonte.');
       beginSourceVictory(state, i.id, actionKey(i, a.index), requestId, !!probe);
@@ -1086,6 +1151,7 @@ function execute(
       }
       if (
         a.battleArrow ||
+        a.journeyFear ||
         a.consequence ||
         a.inspiration ||
         a.boon ||
@@ -1215,7 +1281,12 @@ function runInstance(
         // A defeated figure cannot begin the next test or make a new hero choice.
         const d = definition(sc, i),
           waits = d.states.filter((s) => s.transitions['NODE CLICKED'] !== undefined),
-          mainWait = mainInteractionWait(state, i),
+          mainWait =
+            isFifthJourney(state) && waits.length > 1
+              ? i.state === 14 || i.state === 15
+                ? 13
+                : 2
+              : mainInteractionWait(state, i),
           wait =
             mainWait ?? (d.handlers['NODE CLICKED'] !== undefined ? d.initial : waits[0]?.index);
         invariant(
@@ -1630,7 +1701,7 @@ function advanceTask(state: State) {
           sc,
           owner,
           a.index,
-          a.battleArrow ? battleArrowText(state, parent.id, a) : undefined,
+          a.battleArrow || a.journeyFear ? battleArrowText(state, parent.id, a) : undefined,
         );
       return true;
     }
@@ -2035,6 +2106,7 @@ export function beginScenario(
     sc.play = { lore: continuation.state.campaign.lore, active: null, attempts: [], tests: [] };
     if (continuation.opening) {
       const { captain, reinforcement } = continuation.opening;
+      sc.scepters = structuredClone(continuation.opening.scepters);
       const groups = [captain, ...reinforcement.groups];
       sc.enemies!.groups = groups.map((g) => ({ ...g, placed: true }));
       sc.enemies!.cursor = reinforcement.cursor;
@@ -2487,7 +2559,7 @@ export function exploreScenario(
   probe?: SourceProbe,
 ) {
   if (
-    (state.scenario!.pack.manifest.clues || journeyMain(state)) &&
+    (state.scenario!.pack.manifest.clues || journeyMain(state) || isFifthJourney(state)) &&
     !probe &&
     typeof grantId !== 'object'
   )
@@ -2580,8 +2652,17 @@ export function interactScenario(
     );
     requireThreatTokenResources(state, i!.definition, c.heroId);
   }
+  if (
+    isFifthJourney(state) &&
+    prefab.encounterId === 100806 &&
+    !sc.scepters?.tokens.some((t) => t.holder === c.heroId && !t.spent)
+  )
+    fail(
+      'SCEPTER_REQUIRED',
+      'Per esaminare il riflesso deve agire un eroe che custodisce uno scettro.',
+    );
   const entry = encounterEntry(sc.pack, i!, sc.globals);
-  if (!entry && journeyMain(state))
+  if (!entry && (journeyMain(state) || isFifthJourney(state)))
     fail('SCENARIO_CHOICE_CHANGED', 'Questo segnalino non offre azioni in questa visita.');
   let entryChoice:
     | NonNullable<NonNullable<Scenario['play']>['attempts'][number]['entryChoice']>

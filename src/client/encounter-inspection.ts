@@ -72,7 +72,10 @@ export function createEncounterInspection(
       (inn || sc.pack.manifest.scope === 'original-encounter-v1') &&
       playableScenarioPrefab(sc.pack, i.prefab!) &&
       !!a;
+    const needsScepter =
+      sc.patrol && m.encounterId === 100806 && !sc.patrol.holders.includes(hero?.heroId ?? '');
     const allowed =
+      !needsScepter &&
       supported &&
       sc.phase === 'action' &&
       !!hero &&
@@ -128,8 +131,9 @@ export function createEncounterInspection(
       }
     }
     const remaining = session!.journey?.travel?.remaining ?? 0;
-    info.textContent =
-      inn && !a && m.nodeType === 'search' && sc.globals.innFriendly === false
+    info.textContent = needsScepter
+      ? 'Per esaminare il riflesso deve agire un eroe che custodisce uno scettro. Potete chiudere senza spendere azioni.'
+      : inn && !a && m.nodeType === 'search' && sc.globals.innFriendly === false
         ? 'Parlate con la locandiera prima di consultare i libri. Chiudere qui non costa azioni.'
         : sc.mainMission && m.capabilities.includes('journey-main-information')
           ? 'Leggere e chiudere è gratuito. Tornate quando avete ciò che serve per proseguire.'

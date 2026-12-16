@@ -75,6 +75,14 @@ export function attachFifthOpening(dep) {
       baseStats: [{ health, armor, sorcery }],
     },
   ];
+  const trial = { test: 'Prova', pass: 'Riuscita', fail: 'Fallita' };
+  const site = {
+    ...trial,
+    intro: 'Indaga',
+    again: 'Riprova',
+    retry: 'Nuova prova',
+    outro: 'Torna ancora',
+  };
   inn.fifth = {
     generator,
     combat,
@@ -82,6 +90,7 @@ export function attachFifthOpening(dep) {
     sites,
     principal: 'fixture.assets:7100',
     evidenceHash: hash('fifth'),
+    secondEvent: 'fixture.assets:7203',
     firstEvent: {
       gameObject: 'fixture.assets:7200',
       definition: 'fixture.assets:7201',
@@ -91,6 +100,33 @@ export function attachFifthOpening(dep) {
     },
     story: {
       intro: 'Il quinto viaggio',
+      won: 'won5',
+      victory: ['Successo', 'Premi'],
+      sites: [site, site],
+      owner: 'Chi lo prende?',
+      first: 'Il primo',
+      objective3: 'Trova gli altri',
+      objective4: 'Raggiungi il lago',
+      searchLabel: 'Cerca',
+      cancel: 'Esci',
+      entrance: {
+        intro: 'Passaggio',
+        label: 'Scopri',
+        reveal: 'Aperto',
+        end: 'Entra',
+        trials: [trial, trial, trial],
+      },
+      pool: { intro: 'Lago', label: 'Prova', wrong: 'Scarta', empty: 'Serve lo scettro' },
+      reinforce: ['Sentinelle', 'Guardiani', 'Vedette', 'Pattuglia'],
+      fear: '{0} e gli eroi vicini subiscono Paura.',
+      defeat: ['Tempo scaduto', 'Ritirata', 'Ritorno al campo'],
+      next: {
+        source: 'fixture.assets:810',
+        modelHash: hash('sei'),
+        name: 'Sesto viaggio',
+        location: 'Passo',
+        story: 'La nuova missione',
+      },
       enemies: 'Tessera {0}',
       captain: 'Capitano',
       reinforcements: 'Pattuglia',

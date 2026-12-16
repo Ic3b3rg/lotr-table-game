@@ -270,7 +270,8 @@ export function battleArrowText(
   const p = state.physical!;
   const child = p.runs.find((r) => r.id === runId)?.program.children[0];
   invariant(
-    child?.kind === 'group-suffer' && child.heroes.length === 1,
+    child?.kind === 'group-suffer' &&
+      (action.journeyFear ? child.heroes.includes(child.hero) : child.heroes.length === 1),
     'Bersaglio della soglia assente.',
   );
   const heroId = p.heroes[child.hero]!.heroId;
@@ -322,6 +323,7 @@ export function physicalRequestData(
       (action.op === 'message' &&
         (action.consequence ||
           action.battleArrow ||
+          action.journeyFear ||
           action.battleSuffering ||
           action.inspiration ||
           action.recovery ||
@@ -344,7 +346,7 @@ export function physicalRequestData(
               text: 'Titolo assegnato: completa l’istruzione qui sotto.',
             },
           ]
-        : action.op === 'message' && action.battleArrow
+        : action.op === 'message' && (action.battleArrow || action.journeyFear)
           ? battleArrowText(state, active.runId, action)
           : action.text,
     heroId: active.actorHeroId,

@@ -136,7 +136,10 @@ export function explorationProblem(
   tileSource: string,
 ): string | null {
   const capability = sc.pack.manifest.exploration;
-  const clues = !!sc.pack.manifest.clues || !!sc.pack.manifest.journeyMain,
+  const clues =
+      !!sc.pack.manifest.clues ||
+      !!sc.pack.manifest.journeyMain ||
+      sc.pack.manifest.journeyStartup?.version === 'source-journey-startup-A5-v1',
     main = sc.pack.manifest.journeyMain ? sc.pack.definitions : undefined,
     deployment = !!sc.pack.manifest.followup;
   if (!capability?.tiles.some((t) => t.source === tileSource))
