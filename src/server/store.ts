@@ -1,3 +1,4 @@
+import { scenarioOffer } from './scenario';
 import { loadFixedCompany } from './fixed-journey';
 import { campDepartureOffer } from '../scenario/camp-departure';
 import { combatView } from '../combat/controller';
@@ -156,6 +157,16 @@ export class Store {
     return { id, generation, players: players.map(({ id, name }) => ({ id, name })) };
   }
 
+  // These offers only read the active phase and return standalone metadata.
+  // Keep the campaign archives out of the per-phone polling path.
+  generationPlan() {
+    return this.generator.offer(this.validated().state);
+  }
+
+  scenarioPlan() {
+    return scenarioOffer(this.validated().state, this.scenarioPackPath, this.physicalPackPath);
+  }
+
   sessionJson(actorPlayerId: string | null = null) {
     const snapshot = this.validated();
     // In the third adventure the view includes private Scout choices.
@@ -164,7 +175,17 @@ export class Store {
     const cache = (snapshot.sessions ??= new Map());
     const previous = cache.get(audience);
     if (previous !== undefined) return previous;
-    const body = JSON.stringify(publicSession(structuredClone(snapshot.state), audience));
+    const { episodes: _history, ...current } = snapshot.state;
+    const body = JSON.stringify(
+      publicSession(
+        structuredClone(
+          snapshot.state.scenario?.conclusion?.stage === 'camp-preparation'
+            ? snapshot.state
+            : current,
+        ),
+        audience,
+      ),
+    );
     cache.set(audience, body);
     return body;
   }

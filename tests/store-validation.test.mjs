@@ -28,6 +28,13 @@ test('validated Store reads are isolated and revalidate any persisted state or r
   t.after(() => store.close());
   const original = store.read(),
     again = store.read();
+  const generation = store.generationPlan();
+  const offer = store.scenarioPlan();
+  generation.message = 'changed';
+  offer.reason = 'changed';
+  assert.notEqual(store.generationPlan().message, generation.message);
+  assert.notEqual(store.scenarioPlan().reason, offer.reason);
+  assert.deepEqual(store.read(), original);
   const session = store.sessionJson(),
     identities = store.identities();
   assert.equal(JSON.parse(session).revision, original.revision);
