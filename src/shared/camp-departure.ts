@@ -275,20 +275,36 @@ const SearchSite = z.strictObject({
   retry: line,
   outro: line,
 });
+const JourneyEvent = z.strictObject({
+  gameObject: SourceSchema,
+  source: SourceSchema,
+  definition: SourceSchema,
+  initializationHash: hash,
+  lifecycleHash: hash,
+});
 const FifthSourceSchema = z.strictObject({
   generator: z.record(z.string(), z.unknown()),
   combat: CombatClosureSourceSchema,
   deployment: DeploymentSourceSchema,
   principal: SourceSchema,
   evidenceHash: hash,
-  secondEvent: SourceSchema,
-  firstEvent: z.strictObject({
+  sentry: z.strictObject({
+    model: SourceSchema,
+    activation: SourceSchema,
+    logic: SourceSchema,
     gameObject: SourceSchema,
-    source: SourceSchema,
-    definition: SourceSchema,
-    initializationHash: hash,
-    lifecycleHash: hash,
+    hash,
+    arrival: line,
+    defeated: line,
   }),
+  events: z.tuple([
+    JourneyEvent,
+    JourneyEvent,
+    JourneyEvent,
+    JourneyEvent,
+    JourneyEvent,
+    JourneyEvent,
+  ]),
   sites: z
     .array(
       z.strictObject({
@@ -314,6 +330,27 @@ const FifthSourceSchema = z.strictObject({
     victory: z.tuple([line, line]),
     won: line,
     sites: z.tuple([SearchSite, SearchSite]),
+    tower: z.strictObject({
+      prompt: line,
+      climb: line,
+      tip: line,
+      climbTest: line,
+      tipTest: line,
+      climbed: line,
+      reward: line,
+      tipped: line,
+      fallen: line,
+      failed: line,
+      noise: line,
+    }),
+    tomb: z.strictObject({
+      intro: line,
+      test: line,
+      pass: line,
+      fail: line,
+      guard: line,
+      model: SourceSchema,
+    }),
     owner: line,
     first: line,
     objective3: line,
@@ -329,6 +366,8 @@ const FifthSourceSchema = z.strictObject({
     }),
     pool: z.strictObject({ intro: line, label: line, wrong: line, empty: line }),
     fear: line,
+    alarm: z.strictObject({ test: line, pass: line, fail: line }),
+    waves: z.tuple([line, line, line]),
     defeat: z.tuple([line, line, line]),
     next: z.strictObject({
       source: SourceSchema,

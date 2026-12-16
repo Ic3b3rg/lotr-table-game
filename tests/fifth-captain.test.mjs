@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { attachFifthOpening } from './fixtures/fifth-opening.mjs';
+import { groupFixture } from './fixtures/combat-closure.mjs';
 import assert from 'node:assert/strict';
 import { mainAuthority } from './journey-main-helper.mjs';
 import { hash } from './fixtures/battle-map.mjs';
@@ -8,6 +10,7 @@ import {
   scriptedGroup,
   effectiveGroup,
   applyGroupHits,
+  selectGroupInstruction,
 } from '../dist/combat-library.mjs';
 
 async function captain() {
@@ -82,4 +85,27 @@ test('captain requires a single base figure, two distinct legal bonuses and the 
     edit(copy);
     assert.throws(() => compileCombatClosure(copy));
   }
+});
+
+test('the stationary sentry overrides only its own activation and consumes no random instruction', async () => {
+  const { fifth } = attachFifthOpening(await mainAuthority());
+  const closure = compileCombatClosure(fifth.combat);
+  const g = groupFixture();
+  g.source = fifth.sentry.model;
+  g.bonuses = [];
+  g.figures.pop();
+  const streams = { instruction: 0, reduction: 0 };
+  g.activationOverride = fifth.sentry.activation;
+  const alarm = selectGroupInstruction(closure, g, 'fixed', streams, true);
+  assert.equal(alarm.source, fifth.sentry.activation);
+  assert.equal(alarm.population.length, 1);
+  assert.equal(streams.instruction, 0);
+  const counter = selectGroupInstruction(closure, g, 'ordinary', streams);
+  assert.equal(streams.instruction, 1);
+  assert.ok(!counter.population.some((row) => row.source === fifth.sentry.activation));
+  delete g.activationOverride;
+  assert.deepEqual(
+    selectGroupInstruction(closure, g, 'ordinary', streams, true).population,
+    counter.population,
+  );
 });

@@ -1,4 +1,4 @@
-import { captainLogic } from '../scenario/fifth-opening';
+import { fifthGroupLogic } from '../scenario/fifth-opening';
 import { battleLogicGroup, battleCallbackProblems } from '../scenario/battle-phase-runtime';
 import type { State } from '../server/state';
 import type { DeployedGroup } from '../shared/deployment';
@@ -130,7 +130,7 @@ export function preflightCombatOperation(
         g.id === first.id && cause === 'activation' ? primary : undefined,
       ))
         missing.add(dep);
-      if (g.logic && !captainLogic(state, g)) {
+      if (g.logic && !fifthGroupLogic(state, g)) {
         if (!(firstCombatGroup(state, g) || battleLogicGroup(state, g)))
           missing.add('scenario-combat-continuation');
         else

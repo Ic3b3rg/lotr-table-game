@@ -92,14 +92,21 @@ export function selectGroupInstruction(
   group: DeployedGroup,
   entropy: string,
   streams: CombatStreams,
+  activation = false,
 ): InstructionSelection {
   const { model } = effectiveGroup(a, group);
   const size = group.figures.filter((f) => f.health > 0).length;
   check(size > 0, 'Gruppo sconfitto.');
-  const pool = model.instructions.filter((i) => i.minimum <= size && size <= i.maximum);
+  const fixed = activation ? group.activationOverride : undefined;
+  const pool = model.instructions.filter(
+    (i) =>
+      (fixed ? i.override && i.source === fixed : !i.override) &&
+      i.minimum <= size &&
+      size <= i.maximum,
+  );
   check(pool.length, 'Pool istruzioni vuoto.');
   const before = streams.instruction;
-  const index = groupIndex(entropy, streams, 'instruction', pool.length);
+  const index = fixed ? 0 : groupIndex(entropy, streams, 'instruction', pool.length);
   const instruction = pool[index]!;
   return {
     algorithm: 'combat-group-sha256-rejection-v1',
@@ -148,6 +155,9 @@ export function groupAttackPacket(
   const instruction = model.instructions.find((i) => i.source === selection.source);
   check(
     instruction &&
+      (cause === 'activation' && group.activationOverride
+        ? instruction.override && instruction.source === group.activationOverride
+        : !instruction.override) &&
       selection.groupId === group.id &&
       selection.model === model.source &&
       digest(instruction) === selection.fingerprint,

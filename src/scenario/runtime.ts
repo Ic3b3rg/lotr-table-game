@@ -1,6 +1,6 @@
 import { PhysicalRandom } from '../physical-resolution/random';
 import { collectScepter, tryScepter } from './fifth-scepters';
-import { captainLogic, isFifthJourney } from '../scenario/fifth-opening';
+import { fifthGroupLogic, isFifthJourney } from '../scenario/fifth-opening';
 import { startBrawl } from './inn';
 import { investigation } from './fourth-opening';
 import { journeyBoundaryRequest, startJourneyEquipment } from './journey-startup';
@@ -483,7 +483,7 @@ function execute(
       for (const copy of [...hero.deck, ...hero.discard, ...hero.prepared])
         requirePhysicalPreparation(state, copy);
     }
-    if (a.op === 'message' && a.consequence) {
+    if (a.op === 'message' && a.consequence && !isFifthJourney(state)) {
       const { family, amount } = a.consequence;
       if (probe.supply[family] < amount)
         throw new ApiError(
@@ -1152,6 +1152,7 @@ function execute(
       if (
         a.battleArrow ||
         a.journeyFear ||
+        a.journeyAlarm ||
         a.consequence ||
         a.inspiration ||
         a.boon ||
@@ -1397,7 +1398,7 @@ export function deliverFirstCombatDefeat(state: State, attackId: string, groupId
   if (isFifthJourney(state)) {
     const sc = state.scenario!,
       group = sc.enemies!.groups.find((g) => g.id === groupId)!;
-    const logic = captainLogic(state, group);
+    const logic = fifthGroupLogic(state, group);
     if (!logic) return;
     const attack = state.combat!.attempts.find((a) => a.id === attackId);
     invariant(
@@ -1405,10 +1406,10 @@ export function deliverFirstCombatDefeat(state: State, attackId: string, groupId
         attack.applied?.defeated &&
         !attack.returned &&
         group.figures.every((f) => f.health === 0),
-      'Il capitano non è stato sconfitto da questo attacco.',
+      'Il gruppo non è stato sconfitto da questo attacco.',
     );
     sc.events.push({ id: eventId(sc, 'DEFEATED'), event: 'DEFEATED', receivers: [logic.id] });
-    invariant(send(sc, logic, 'DEFEATED'), 'Manca la risposta alla sconfitta del capitano.');
+    invariant(send(sc, logic, 'DEFEATED'), 'Manca la risposta alla sconfitta del gruppo.');
     pump(state, undefined, attackId);
     return;
   }
@@ -1696,6 +1697,18 @@ function advanceTask(state: State) {
               : a.failEvent
             : challengeEvent!;
         invariant(send(sc, owner, event), 'Prova senza ramo compilato.');
+      } else if (a.op === 'message' && a.journeyAlarm) {
+        const test = p.runs.find((r) => r.id === parent.id)!.program.children[0]!;
+        const successes = parent.results.find((r) => r.kind === 'test')?.successes;
+        invariant(
+          test.kind === 'test' && test.target !== null && successes !== undefined,
+          'Prova di allarme incompleta.',
+        );
+        logMessage(sc, owner, a.index, battleArrowText(state, parent.id, a));
+        invariant(
+          send(sc, owner, successes >= test.target ? 'pass' : 'fail'),
+          'Esito senza seguito.',
+        );
       } else if (a.op === 'message')
         logMessage(
           sc,
@@ -2110,6 +2123,10 @@ export function beginScenario(
       const groups = [captain, ...reinforcement.groups];
       sc.enemies!.groups = groups.map((g) => ({ ...g, placed: true }));
       sc.enemies!.cursor = reinforcement.cursor;
+      sc.globals[sc.pack.manifest.followup!.enemyPointsBinding] = Math.max(
+        0,
+        reinforcement.remaining,
+      );
       for (const tile of sc.tiles)
         tile.explored = tile.source === captain.tileSource || tile.source === start.source;
     }

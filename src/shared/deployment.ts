@@ -43,6 +43,7 @@ export const DeployedGroupSchema = z.strictObject({
   exhausted: z.boolean(),
   attackReduction: count.optional(),
   logic: SourceSchema.nullable(),
+  activationOverride: SourceSchema.optional(),
   battleRecipe: z.string().min(1).max(350).optional(),
   placed: z.boolean(),
   removed: z.literal('timer').optional(),

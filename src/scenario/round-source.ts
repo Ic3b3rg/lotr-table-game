@@ -1,4 +1,4 @@
-import { captainLogic, isFifthJourney } from '../scenario/fifth-opening';
+import { fifthGroupLogic, isFifthJourney } from '../scenario/fifth-opening';
 import { battleLogicGroup } from './battle-phase-runtime';
 import { journeyMain } from './journey-main';
 import type { State } from '../server/state';
@@ -184,7 +184,7 @@ export function preflightSourceShadow(state: State, entropy?: string) {
       for (const a of s.actions)
         if (
           (a.op === 'spawnRandom' && (a.trial || a.suffering)) ||
-          (a.op === 'message' && (a.battleArrow || a.journeyFear))
+          (a.op === 'message' && (a.battleArrow || a.journeyFear || a.journeyAlarm))
         ) {
           const p = state.physical!;
           if (!(p.version === 3 && p.fronts && p.lastStand))
@@ -195,11 +195,12 @@ export function preflightSourceShadow(state: State, entropy?: string) {
           if (a.op === 'message') {
             for (const hero of p.heroes.keys())
               validatePhysicalProgram(
-                battleArrowProgramFor(state, hero, a.journeyFear),
+                battleArrowProgramFor(state, hero, a.journeyFear, a.journeyAlarm),
                 p.heroes.length,
               );
             delete a.battleArrow;
             delete a.journeyFear;
+            delete a.journeyAlarm;
           } else {
             validatePhysicalProgram(spawnPhysicalProgram(state, a), p.heroes.length);
             delete a.trial;
@@ -353,7 +354,7 @@ function preflightActivations(state: State) {
   for (const g of livingEnemyGroups(work)) {
     if (
       g.logic &&
-      !(firstCombatRefreshReady(work, g) || battleLogicGroup(work, g) || captainLogic(work, g))
+      !(firstCombatRefreshReady(work, g) || battleLogicGroup(work, g) || fifthGroupLogic(work, g))
     )
       fail(
         'Il seguito e il refresh di questo gruppo non sono ancora disponibili. Nessun effetto dell’Ombra è stato applicato.',
@@ -530,7 +531,7 @@ function refreshSourceGroups(state: State) {
       !g.logic ||
         firstCombatRefreshReady(state, g) ||
         battleLogicGroup(state, g) ||
-        captainLogic(state, g),
+        fifthGroupLogic(state, g),
       'BEFORE_UNEXHAUST richiede il consumer della logica nemica.',
     );
     // Source groups with no logic have no receiver for BEFORE_UNEXHAUST.

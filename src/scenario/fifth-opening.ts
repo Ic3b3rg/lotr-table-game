@@ -118,8 +118,27 @@ export function isFifthJourney(state: State) {
   );
 }
 
-export function captainLogic(state: State, group: DeployedGroup) {
-  if (group.battleRecipe !== 'captain' || !isFifthJourney(state)) return;
+export function fifthGroupLogic(state: State, group: DeployedGroup) {
+  if (!isFifthJourney(state)) return;
+  if (group.activationOverride) {
+    const sc = state.scenario!;
+    const matches = sc.pack.definitions.some((d) =>
+      d.states.some((s) =>
+        s.actions.some(
+          (a) =>
+            a.op === 'spawnRandom' &&
+            a.sentry &&
+            a.sentry.logic === group.logic &&
+            a.sentry.activation === group.activationOverride &&
+            a.sentry.model === group.source,
+        ),
+      ),
+    );
+    return matches
+      ? sc.instances.find((i) => i.kind === 'logic' && i.definition === group.logic && !i.stopped)
+      : undefined;
+  }
+  if (group.battleRecipe !== 'captain') return;
   const sc = state.scenario!;
   const recipe = sc.pack.manifest.combat!.source.scriptedGroups![0]!;
   if (

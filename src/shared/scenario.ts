@@ -422,6 +422,7 @@ export const ScenarioActionSchema = z.discriminatedUnion('op', [
     boon: BoonKindSchema.optional(),
     sprint: z.literal(1).optional(),
     journeyFear: z.literal(true).optional(),
+    journeyAlarm: z.literal(true).optional(),
     battleArrow: z.literal('random-active-agility-v1').optional(),
     battleSuffering: z
       .strictObject({
@@ -499,6 +500,10 @@ export const ScenarioActionSchema = z.discriminatedUnion('op', [
   }),
   action('removeEnemies', {}),
   action('spawnRandom', {
+    fixedAtNode: SourceSchema.optional(),
+    sentry: z
+      .strictObject({ model: SourceSchema, activation: SourceSchema, logic: SourceSchema })
+      .optional(),
     suffering: NegatedSufferingSchema.optional(),
     points: VariableRefSchema,
     text: SourceTextSchema,

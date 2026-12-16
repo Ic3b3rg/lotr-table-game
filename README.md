@@ -8,7 +8,7 @@ Il PC mostra il tavolo comune. Ogni giocatore entra dal telefono con il QR e sce
 
 Con i materiali personali installati, l’host può avviare un tavolo nuovo sulla [mappa prestabilita per tre](docs/development/fresh-table.md). Il gruppo sceglie tre eroi distinti tra quelli supportati. Ruoli e oggetti iniziali sono abbinati agli eroi. I mazzi vengono mescolati per la nuova partita. Le prove usano le carte abilità, il fato e l’ispirazione.
 
-Il repository non distribuisce i materiali della scatola. La versione estesa del pacchetto personale include il viaggio del terzo capitolo e la locanda del quarto. La campagna si ferma al quarto campo. Le partite precedenti conservano le avventure del pacchetto con cui sono iniziate. [Criteri di accettazione](https://github.com/Ic3b3rg/lotr-table-game/issues/33).
+Il repository non distribuisce i materiali della scatola. Il pacchetto personale esteso permette di partire dalla locanda del quarto capitolo per il quinto viaggio. Il passaggio alla sesta avventura resta da implementare. La partita completa è ancora in verifica. Le partite precedenti conservano le avventure del pacchetto con cui sono iniziate. [Criteri di accettazione](https://github.com/Ic3b3rg/lotr-table-game/issues/33).
 
 ## Giocare con PC e telefoni
 

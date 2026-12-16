@@ -18,7 +18,8 @@ export function bindFifthJourney(
   entropy: string,
 ) {
   const { fifth, target } = cap;
-  const { story, firstEvent, evidenceHash } = fifth;
+  const { story, events, evidenceHash } = fifth;
+  const [firstEvent, alarm, scout, ...waves] = events;
   const previous = state.episodes?.[2]?.scenario?.pack;
   const common = previous?.manifest;
   invariant(
@@ -47,6 +48,10 @@ export function bindFifthJourney(
   const deployment = compileSourceDeployment(fifth.deployment);
   const projectionFingerprint = map.fingerprint;
   const combat = compileCombatClosure({ ...fifth.combat, projectionFingerprint });
+  invariant(
+    deployment.compiled.models.some((m) => m.source === story.tomb.model),
+    'Guardiano assente dal catalogo nemici.',
+  );
   const opening = fifthOpening(map, deployment, combat, entropy, 0);
   const camp = map.sections[1]!.tiles.find((t) => t.source === opening.captain.tileSource)!;
   const patrol = { kind: 'hash' as const, value: camp.hashId };
@@ -190,7 +195,18 @@ export function bindFifthJourney(
     return row;
   });
   const selected = new Set([template.definition, ...prefabs.map((p) => p.fsmSource)]);
-  const { source, definition, ...event } = firstEvent;
+  const definition = firstEvent.definition;
+  const { model, logic: sentryLogic, activation } = fifth.sentry;
+  const special = combat.compiled.models
+    .find((m) => m.source === model)
+    ?.instructions.find((i) => i.source === activation);
+  invariant(
+    special?.override &&
+      special.activation &&
+      special.activation.movement === 0 &&
+      special.activation.alternativeMovement === 0,
+    'Istruzione della sentinella assente.',
+  );
   const captain = sites.find((s) => s.encounterId === 100800)!;
   const logic = opening.captain.logic!;
   const defeated = {
@@ -283,7 +299,12 @@ export function bindFifthJourney(
           : s.encounterId === 100804
             ? story.sites[1]
             : null;
-      const test = (line: string, stat: 'spirit' | 'wit' | 'agility' | 'wisdom', sum: boolean) => ({
+      const test = (
+        line: string,
+        stat: 'spirit' | 'wit' | 'agility' | 'wisdom' | 'might',
+        sum: boolean,
+        maximum = count,
+      ) => ({
         op: 'challenge' as const,
         text: text(line),
         stat,
@@ -291,74 +312,149 @@ export function bindFifthJourney(
           ? { scope: 'local' as const, name: 'result' }
           : { kind: 'literal' as const, value: 0 },
         bounds: [
-          { maximum: count, event: 'fail' },
+          { maximum, event: 'fail' },
           { maximum: 6, event: 'pass' },
         ],
       });
       const stat = s.encounterId === 100803 ? 'wit' : 'spirit';
-      const steps = site
-        ? [
-            step(10, [confirm(site.intro)], { yes: 11, no: 2 }),
-            step(11, [test(site.test, stat, true)], { fail: 12, pass: 16 }),
-            step(12, [message(site.fail)], 19),
-            step(19, [message(site.outro)], 13),
-            step(13, [], { 'NODE CLICKED': 14 }),
-            step(14, [confirm(site.again)], { yes: 15, no: 13 }),
-            step(15, [test(site.retry, stat, true)], {
-              fail: s.encounterId === 100803 ? 19 : 12,
-              pass: 16,
-            }),
-            step(16, [message(site.pass)], 17),
-            step(
-              17,
-              [
-                {
-                  op: 'chooseHero',
-                  text: text(story.owner),
-                  target: { scope: 'local', name: 'recipient' },
-                },
-              ],
-              18,
-            ),
-            step(
-              18,
-              [{ op: 'scepter', first: text(story.objective3), last: text(story.objective4) }],
-              { first: 20, last: 21, done: 22 },
-            ),
-            step(20, [message(story.first)], 23),
-            step(23, [message(story.objective3, 'objective')], 22),
-            step(21, [message(story.objective4, 'objective')], 22),
-            step(22, [{ op: 'hideNode' }, { op: 'stop' }]),
-          ]
-        : s.encounterId === 100805
+      const award = [
+        step(
+          17,
+          [
+            {
+              op: 'chooseHero',
+              text: text(story.owner),
+              target: { scope: 'local', name: 'recipient' },
+            },
+          ],
+          18,
+        ),
+        step(18, [{ op: 'scepter', first: text(story.objective3), last: text(story.objective4) }], {
+          first: 20,
+          last: 21,
+          done: 22,
+        }),
+        step(20, [message(story.first)], 23),
+        step(23, [message(story.objective3, 'objective')], 22),
+        step(21, [message(story.objective4, 'objective')], 22),
+        step(22, [{ op: 'hideNode' }, { op: 'stop' }]),
+      ];
+      const { tower, tomb } = story;
+      const damage = (line: string) => ({
+        ...message(line),
+        consequence: { family: 'damage' as const, amount: 4, face: 'faceup' as const },
+      });
+      const wave = (line: string, sections: number[] | null) => ({
+        op: 'spawnRandom' as const,
+        points,
+        text: text(line),
+        excludeGameEnemyPoints: false,
+        filter: { MustHaveAny: 0, MustHaveAll: 0, ExcludeIfAny: 0 },
+        sections,
+      });
+      const budget = (factor: number) => ({
+        op: 'multiplyInt' as const,
+        target: points,
+        left: {
+          kind: 'variable' as const,
+          ref: { scope: 'global' as const, name: common.followup!.playerCountBinding },
+        },
+        right: { kind: 'literal' as const, value: factor },
+      });
+      const steps =
+        s.encounterId === 100801
           ? [
-              step(10, [confirm(entrance.intro, entrance.label)], { yes: 11, no: 2 }),
-              step(11, [{ op: 'entrance' }], { '0': 12, '1': 13, '2': 14 }),
-              ...entrance.trials.flatMap((t, n) => [
-                step(
-                  12 + n,
-                  [test(t.test, (['wisdom', 'agility', 'spirit'] as const)[n]!, false)],
-                  { pass: 15 + n, fail: 18 + n },
-                ),
-                step(15 + n, [message(t.pass)], 21),
-                step(18 + n, [message(t.fail)], 2),
-              ]),
-              step(21, [message(entrance.reveal)], 22),
               step(
-                22,
-                [{ op: 'section', sectionId: 5, text: text(story.start.replace('{0}', '{tile}')) }],
-                23,
+                10,
+                [
+                  {
+                    op: 'choice',
+                    text: text(tower.prompt),
+                    options: [
+                      { event: 'climb', label: text(tower.climb), cost: 'interact' },
+                      { event: 'tip', label: text(tower.tip), cost: 'interact' },
+                    ],
+                    cancel: { event: 'cancel', label: text(story.cancel) },
+                  },
+                ],
+                { climb: 11, tip: 12, cancel: 2 },
               ),
-              step(23, [message(entrance.end), { op: 'hideNode' }, { op: 'stop' }]),
+              step(11, [test(tower.climbTest, 'agility', false, 3)], { pass: 13, fail: 14 }),
+              step(12, [test(tower.tipTest, 'might', false, 2)], { pass: 15, fail: 16 }),
+              step(13, [message(tower.climbed)], 25),
+              step(25, [message(tower.reward)], 17),
+              step(14, [damage(tower.fallen)], 24),
+              step(15, [message(tower.tipped)], 24),
+              step(16, [damage(tower.failed)], 24),
+              step(24, [budget(7), wave(tower.noise, [2, 3, 4])], 17),
+              ...award,
             ]
-          : s.encounterId === 100806
+          : s.encounterId === 100802
             ? [
-                step(10, [confirm(pool.intro, pool.label)], { yes: 11, no: 2 }),
-                step(11, [{ op: 'pool' }], { wrong: 12, victory: 13 }),
-                step(12, [message(pool.wrong)], 2),
-                step(13, [{ op: 'endGame', success: true }, { op: 'stop' }]),
+                step(10, [confirm(tomb.intro)], { yes: 11, no: 2 }),
+                step(11, [test(tomb.test, 'wisdom', false, 1)], { pass: 12, fail: 13 }),
+                step(12, [message(tomb.pass)], 17),
+                step(13, [message(tomb.fail)], 14),
+                step(
+                  14,
+                  [
+                    { op: 'addInt', target: points, value: { kind: 'literal', value: count + 17 } },
+                    { ...wave(tomb.guard, null), fixedAtNode: tomb.model },
+                  ],
+                  17,
+                ),
+                ...award,
               ]
-            : [];
+            : site
+              ? [
+                  step(10, [confirm(site.intro)], { yes: 11, no: 2 }),
+                  step(11, [test(site.test, stat, true)], { fail: 12, pass: 16 }),
+                  step(12, [message(site.fail)], 19),
+                  step(19, [message(site.outro)], 13),
+                  step(13, [], { 'NODE CLICKED': 14 }),
+                  step(14, [confirm(site.again)], { yes: 15, no: 13 }),
+                  step(15, [test(site.retry, stat, true)], {
+                    fail: s.encounterId === 100803 ? 19 : 12,
+                    pass: 16,
+                  }),
+                  step(16, [message(site.pass)], 17),
+                  ...award,
+                ]
+              : s.encounterId === 100805
+                ? [
+                    step(10, [confirm(entrance.intro, entrance.label)], { yes: 11, no: 2 }),
+                    step(11, [{ op: 'entrance' }], { '0': 12, '1': 13, '2': 14 }),
+                    ...entrance.trials.flatMap((t, n) => [
+                      step(
+                        12 + n,
+                        [test(t.test, (['wisdom', 'agility', 'spirit'] as const)[n]!, false)],
+                        { pass: 15 + n, fail: 18 + n },
+                      ),
+                      step(15 + n, [message(t.pass)], 21),
+                      step(18 + n, [message(t.fail)], 2),
+                    ]),
+                    step(21, [message(entrance.reveal)], 22),
+                    step(
+                      22,
+                      [
+                        {
+                          op: 'section',
+                          sectionId: 5,
+                          text: text(story.start.replace('{0}', '{tile}')),
+                        },
+                      ],
+                      23,
+                    ),
+                    step(23, [message(entrance.end), { op: 'hideNode' }, { op: 'stop' }]),
+                  ]
+                : s.encounterId === 100806
+                  ? [
+                      step(10, [confirm(pool.intro, pool.label)], { yes: 11, no: 2 }),
+                      step(11, [{ op: 'pool' }], { wrong: 12, victory: 13 }),
+                      step(12, [message(pool.wrong)], 2),
+                      step(13, [{ op: 'endGame', success: true }, { op: 'stop' }]),
+                    ]
+                  : [];
       return {
         source: s.fsmSource,
         initial: 2,
@@ -373,31 +469,7 @@ export function bindFifthJourney(
           ...steps,
           step(0, [message(story.search)], spawn ? 3 : 1),
           ...(spawn
-            ? [
-                step(
-                  3,
-                  [
-                    {
-                      op: 'multiplyInt',
-                      target: points,
-                      left: {
-                        kind: 'variable',
-                        ref: { scope: 'global', name: common.followup!.playerCountBinding },
-                      },
-                      right: { kind: 'literal', value: spawn.points },
-                    },
-                    {
-                      op: 'spawnRandom',
-                      points,
-                      text: text(spawn.story),
-                      excludeGameEnemyPoints: false,
-                      filter: { MustHaveAny: 0, MustHaveAll: 0, ExcludeIfAny: 0 },
-                      sections: [spawn.section],
-                    },
-                  ],
-                  1,
-                ),
-              ]
+            ? [step(3, [budget(spawn.points), wave(spawn.story, [spawn.section])], 1)]
             : []),
           step(1, [{ op: 'release' }], 2),
         ],
@@ -421,15 +493,116 @@ export function bindFifthJourney(
       {
         source: definition,
         initial: 1,
-        handlers: { THREAT_EVENT_START: 0 },
+        handlers: { [common.followup.thresholdEvent]: 0 },
         variables: [],
         states: [
           step(1, []),
           step(0, [{ ...message(story.fear), journeyFear: true }], 3),
-          step(3, [{ op: 'threat', source: fifth.secondEvent, threshold: 36 }], 2),
+          step(3, [{ op: 'threat', source: alarm.source, threshold: 36 }], 2),
           step(2, [{ op: 'stop' }]),
         ],
       },
+      {
+        source: alarm.definition,
+        initial: 0,
+        handlers: { [common.followup.thresholdEvent]: 1 },
+        variables: [],
+        states: [
+          step(0, []),
+          step(1, [{ ...message(story.alarm.test), journeyAlarm: true }], {
+            pass: 4,
+            fail: 5,
+            FINISHED: 5,
+          }),
+          step(4, [message(story.alarm.pass)], 3),
+          step(5, [message(story.alarm.fail)], 6),
+          step(3, [{ op: 'threat', source: waves[0].source, threshold: 58 }], 2),
+          step(6, [{ op: 'threat', source: scout.source, threshold: 47 }], 2),
+          step(2, [{ op: 'stop' }]),
+        ],
+      },
+      {
+        source: scout.definition,
+        initial: 0,
+        handlers: { [common.followup.thresholdEvent]: 1 },
+        // The serialized AdditionalPoints is unnamed, not the similarly placed EP calculation.
+        variables: [{ name: 'additional', type: 'int', value: 0 }],
+        states: [
+          step(0, []),
+          step(
+            1,
+            [
+              {
+                op: 'spawnRandom',
+                sentry: { model, logic: sentryLogic, activation },
+                points: { scope: 'local', name: 'additional' },
+                text: text(fifth.sentry.arrival),
+                excludeGameEnemyPoints: false,
+                filter: { MustHaveAny: 0, MustHaveAll: 0, ExcludeIfAny: 0 },
+                sections: null,
+              },
+            ],
+            4,
+          ),
+          step(4, [{ op: 'threat', source: waves[0].source, threshold: 58 }], 3),
+          step(3, [{ op: 'stop' }]),
+        ],
+      },
+      {
+        source: sentryLogic,
+        initial: 0,
+        handlers: { DEFEATED: 2 },
+        variables: [],
+        states: [
+          step(0, []),
+          step(2, [message(fifth.sentry.defeated)], 1),
+          step(1, [{ op: 'stop' }]),
+        ],
+      },
+      ...waves.map(({ definition }, n) => {
+        const points = { scope: 'local' as const, name: 'EP' },
+          next = waves[n + 1];
+        return {
+          source: definition,
+          initial: 0,
+          handlers: { [common.followup!.thresholdEvent]: 1 },
+          variables: [{ name: 'EP', type: 'int', value: 0 }],
+          states: [
+            step(0, []),
+            step(
+              1,
+              [
+                {
+                  op: 'multiplyInt',
+                  target: points,
+                  left: {
+                    kind: 'variable',
+                    ref: { scope: 'global', name: common.followup!.playerCountBinding },
+                  },
+                  right: { kind: 'literal', value: n === 2 ? 12 : 8 },
+                },
+                {
+                  op: 'spawnRandom',
+                  points,
+                  text: text(story.waves[n]!),
+                  excludeGameEnemyPoints: false,
+                  filter: { MustHaveAny: 0, MustHaveAll: 0, ExcludeIfAny: 0 },
+                  sections: [
+                    [2, 3],
+                    [4, 5],
+                    [2, 3, 4, 5],
+                  ][n]!,
+                },
+              ],
+              next ? 3 : 2,
+            ),
+            ...(next
+              ? [step(3, [{ op: 'threat', source: next.source, threshold: n === 0 ? 68 : 79 }], 2)]
+              : []),
+            step(2, [{ op: 'stop' }]),
+          ],
+        };
+      }),
       defeated,
       captive,
       ...revealSites,
@@ -439,9 +612,7 @@ export function bindFifthJourney(
       scope: 'original-encounter-v1',
       evidenceHash,
       prefabs,
-      playablePrefabs: sites
-        .filter((s) => s === captain || s.encounterId >= 100803)
-        .map((s) => s.source),
+      playablePrefabs: sites.map((s) => s.source),
       failure: {
         ...common.failure,
         evidenceHash,
@@ -500,9 +671,21 @@ export function bindFifthJourney(
         evidenceHash,
         deployment,
         explorationNodes,
-        thresholds: [{ source, definition }],
+        thresholds: events.map(({ source, definition }) => ({ source, definition })),
         instances: [
-          { ...event, definition, kind: 'threat', hasNode: false },
+          ...events.map(({ source, ...event }) => ({
+            ...event,
+            kind: 'threat' as const,
+            hasNode: false,
+          })),
+          {
+            gameObject: fifth.sentry.gameObject,
+            definition: sentryLogic,
+            kind: 'logic',
+            hasNode: false,
+            initializationHash: fifth.sentry.hash,
+            lifecycleHash: fifth.sentry.hash,
+          },
           {
             gameObject: logic,
             definition: logic,

@@ -9,3 +9,7 @@ test('activation text renders the ranged symbol as a semantic icon without retai
   ]);
   assert.throws(() => compileSourceText('\ueeee'), /Unknown source icon/);
 });
+
+test('the bonus success in a threshold test is a readable symbol', () => {
+  assert.deepEqual(compileSourceText('\uf46b'), [{ kind: 'icon', name: 'success' }]);
+});

@@ -54,6 +54,27 @@ export function attachFifthOpening(dep) {
   adventure.dataHash = hash(adventure.data);
   const combat = structuredClone(pack.manifest.combat.source);
   combat.format = 'combat-closure-A5-v1';
+  const guard = combat.assets.find((a) => a.source === 'fixture.assets:11');
+  guard.data.SpecialActivations = [{ m_FileID: 0, m_PathID: 85 }];
+  guard.dataHash = hash(guard.data);
+  Object.assign(
+    deployment.assets.find((a) => a.source === guard.source),
+    structuredClone(guard),
+  );
+  const activation = structuredClone(combat.assets.find((a) => a.source === 'fixture.assets:50'));
+  activation.source = 'fixture.assets:85';
+  activation.data._id = 85;
+  activation.data.MinGroupSize = activation.data.MaxGroupSize = 1;
+  activation.dataHash = hash(activation.data);
+  activation.objectHash = hash(['sentry', activation.data]);
+  combat.assets.push(activation);
+  combat.shadow.instructions.push({
+    source: activation.source,
+    movement: 0,
+    alternativeMovement: 0,
+    alternativeDestination: 'hero',
+    evidenceHash: hash('stationary'),
+  });
   combat.deploymentFingerprint = compileSourceDeployment(deployment).fingerprint;
   const bonus = structuredClone(combat.assets.find((a) => a.cls === 'EnemyBonusModel'));
   const base = bonus.source;
@@ -90,19 +111,41 @@ export function attachFifthOpening(dep) {
     sites,
     principal: 'fixture.assets:7100',
     evidenceHash: hash('fifth'),
-    secondEvent: 'fixture.assets:7203',
-    firstEvent: {
-      gameObject: 'fixture.assets:7200',
-      definition: 'fixture.assets:7201',
-      source: 'fixture.assets:7202',
-      initializationHash: hash('init'),
-      lifecycleHash: hash('events'),
+    sentry: {
+      model: guard.source,
+      activation: activation.source,
+      gameObject: 'fixture.assets:888',
+      logic: 'fixture.assets:889',
+      hash: hash('sentry'),
+      arrival: 'Arriva la sentinella',
+      defeated: 'Silenzio',
     },
+    events: Array.from({ length: 6 }, (_, n) => ({
+      gameObject: 'fixture.assets:' + (7200 + 3 * n),
+      definition: 'fixture.assets:' + (7201 + 3 * n),
+      source: 'fixture.assets:' + (7202 + 3 * n),
+      initializationHash: hash('init' + n),
+      lifecycleHash: hash('events' + n),
+    })),
     story: {
       intro: 'Il quinto viaggio',
       won: 'won5',
       victory: ['Successo', 'Premi'],
       sites: [site, site],
+      tower: {
+        prompt: 'Scegli',
+        climb: 'Sali',
+        tip: 'Spingi',
+        climbTest: 'Agilità',
+        tipTest: 'Forza',
+        climbed: 'In cima',
+        reward: 'Premio',
+        tipped: 'Rovesciata',
+        fallen: 'Caduta',
+        failed: 'Fallita',
+        noise: 'Rumore',
+      },
+      tomb: { intro: 'Entra', ...trial, guard: 'Arriva la guardia', model: model.source },
       owner: 'Chi lo prende?',
       first: 'Il primo',
       objective3: 'Trova gli altri',
@@ -118,6 +161,8 @@ export function attachFifthOpening(dep) {
       },
       pool: { intro: 'Lago', label: 'Prova', wrong: 'Scarta', empty: 'Serve lo scettro' },
       reinforce: ['Sentinelle', 'Guardiani', 'Vedette', 'Pattuglia'],
+      alarm: { test: '{0} sente un richiamo', pass: 'Silenzio', fail: 'Allarme' },
+      waves: ['Prima onda', 'Seconda onda', 'Ultima onda'],
       fear: '{0} e gli eroi vicini subiscono Paura.',
       defeat: ['Tempo scaduto', 'Ritirata', 'Ritorno al campo'],
       next: {

@@ -120,8 +120,14 @@ export function compileCombatClosure(raw: unknown) {
   const models = source.models.map((ref) => {
     const d = asset(ref, 'EnemyModel').data;
     const maximum = integer(d.MaxUnitCount, 'Massimo gruppo', 1, 3);
-    const instructions = list(d.Activations).map((p, order) => {
-      const refI = pointer(ref, p);
+    const ordinary = list(d.Activations).map((p) => pointer(ref, p));
+    const special = list(d.SpecialActivations ?? []).map((p) => pointer(ref, p));
+    special.forEach((s) => asset(s, 'EnemyActivationModel'));
+    const extra = fifth
+      ? special.filter((id) => source.shadow?.instructions.some((i) => i.source === id))
+      : [];
+    const instructions = [...ordinary, ...extra].map((refI, order) => {
+      const override = order >= ordinary.length;
       instructionRefs.push(refI);
       const i = asset(refI, 'EnemyActivationModel').data;
       const minimum = integer(i.MinGroupSize, 'Minimo istruzione', 1, 3);
@@ -167,11 +173,13 @@ export function compileCombatClosure(raw: unknown) {
         : null;
       if (activation)
         check(
-          !activation.interrupted.value.includes('{0}'),
+          !activation.interrupted.value.includes('{0}') ||
+            (override && i.KeyActivation === i.KeyInterruptActivation && activation.movement === 0),
           'Ripresa con nuovo bersaglio casuale non supportata.',
         );
       return {
         source: refI,
+        ...(override ? { override: true as const } : {}),
         order,
         minimum,
         maximum: max,
@@ -183,7 +191,7 @@ export function compileCombatClosure(raw: unknown) {
         ...(activation ? { activation } : {}),
       };
     });
-    check(instructions.length > 0, 'Pool vuoto.');
+    check(ordinary.length > 0, 'Pool vuoto.');
     unique(
       instructions.map((i) => i.source),
       'Istruzione modello',
@@ -193,8 +201,6 @@ export function compileCombatClosure(raw: unknown) {
       asset(b, 'EnemyBonusModel');
       if (!bonusRefs.includes(b)) bonusRefs.push(b);
     }
-    const special = list(d.SpecialActivations ?? []).map((p) => pointer(ref, p));
-    special.forEach((s) => asset(s, 'EnemyActivationModel'));
     return {
       source: ref,
       maximum,

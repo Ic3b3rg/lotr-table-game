@@ -1,4 +1,4 @@
-import { captainLogic, isFifthJourney } from '../scenario/fifth-opening';
+import { fifthGroupLogic, isFifthJourney } from '../scenario/fifth-opening';
 import { additionApplies } from '../shared/combat';
 import { battleLogicGroup, returnBattleBanner } from '../scenario/battle-phase-runtime';
 import type { State } from '../server/state';
@@ -160,7 +160,11 @@ export function attackOffers(state: State, heroId: string): CombatAttackOffer[] 
             const missing = preflightCombatOperation(state, a, g, heroId, 'counterattack');
             const reason =
               g.logic &&
-              !(firstCombatGroup(state, g) || battleLogicGroup(state, g) || captainLogic(state, g))
+              !(
+                firstCombatGroup(state, g) ||
+                battleLogicGroup(state, g) ||
+                fifthGroupLogic(state, g)
+              )
                 ? 'Il seguito di questo gruppo non è disponibile.'
                 : missing.includes('boon-quantities-57')
                   ? 'Una possibile conseguenza richiede benefici la cui riserva non è ancora verificata.'
@@ -361,7 +365,7 @@ export function startSourceActivation(state: State, frameId: string) {
   invariant(heroes.length, 'Attivazione senza eroi attivi.');
   const a = newAttempt(state, frameId, heroes[0]!.heroId, heroes[0]!.playerId, g.id, 'activation');
   a.stage = 'activation-choice';
-  a.selection = selectGroupInstruction(artifact, g, cs.entropy, cs.streams);
+  a.selection = selectGroupInstruction(artifact, g, cs.entropy, cs.streams, true);
   const instruction = selectedInstruction(state, a);
   invariant(instruction.activation, 'Istruzione senza attivazione fonte.');
   const target = instruction.activation.randomHero
@@ -409,7 +413,9 @@ function activationOptions(state: State, a: CombatAttempt) {
       label:
         target.branch === 'primary'
           ? `Raggiungi ${label(target.heroId)} e attacca`
-          : `Alternativa: avanza verso ${label(target.heroId)}`,
+          : g.activationOverride && !target.moves
+            ? 'Resta nella casella e dai l’allarme'
+            : `Alternativa: avanza verso ${label(target.heroId)}`,
     }));
   if (activation.movesRemaining)
     return activationSteps(state, g.spaceId, activation.recipient!).map((to) => {
@@ -885,7 +891,7 @@ function beginMovementProvocation(state: State, a: CombatAttempt, groupId: strin
       (!g.logic ||
         firstCombatGroup(state, g) ||
         battleLogicGroup(state, g) ||
-        captainLogic(state, g)),
+        fifthGroupLogic(state, g)),
     'Closure della provocazione figlia non preflightata.',
   );
   a.movement!.provoked.push(g.id);
@@ -1405,7 +1411,7 @@ export function nextProvocation(state: State, selectedGroup?: string) {
     );
     if (
       (g.logic &&
-        !(firstCombatGroup(state, g) || battleLogicGroup(state, g) || captainLogic(state, g))) ||
+        !(firstCombatGroup(state, g) || battleLogicGroup(state, g) || fifthGroupLogic(state, g))) ||
       missing.length
     )
       fail(
