@@ -6,6 +6,7 @@ import {
   applyEpisodeDomain,
 } from './episode-state';
 import { createHash, randomBytes } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { journeyMain } from '../scenario/journey-main';
 import { CombatIntentSchema, CombatOperationSchema } from '../shared/combat-controller';
 import {
@@ -837,7 +838,7 @@ function originalStartupPrefix(state: State, scenario: NonNullable<State['scenar
   return state.physical!.runs.slice(0, count);
 }
 
-function replay(state: State, cycle: CycleState): Replay {
+function replay(state: State, cycle: CycleState, readOnly = false): Replay {
   if (cycle.version >= 3 && !initialSourceCycle(cycle)) return replayEpisode(state, cycle);
   const original = state.physical!;
   const {
@@ -858,10 +859,11 @@ function replay(state: State, cycle: CycleState): Replay {
     environment: initialSourceCycle(cycle)
       ? {
           ...environment,
-          scenario: cycle.seed.scenario,
+          // Both are already covered by seed below.
+          scenario: undefined,
           skillTest: cycle.seed.skillTest,
           scout: null,
-          combat: cycle.seed.combat,
+          combat: undefined,
         }
       : environment,
     origin: { ...origin, runs: prefix },
@@ -869,16 +871,18 @@ function replay(state: State, cycle: CycleState): Replay {
   });
   // Only a byte-equivalent canonical input prefix can reuse proof. Persisted
   // snapshots/runs/pending are outputs, still compared by the validators. Keep
-  // one bounded entry and clone both ways so callers cannot change that proof.
+  // one bounded entry. Only validators may read a complete hit in place.
   const previous = lastReplay;
   let result: Replay;
   if (
     previous?.context === context &&
     previous.result.receipts.length <= cycle.records.length &&
     previous.records === digest(cycle.records.slice(0, previous.result.receipts.length))
-  )
+  ) {
+    if (readOnly && previous.result.receipts.length === cycle.records.length)
+      return previous.result;
     result = structuredClone(previous.result);
-  else {
+  } else {
     const p = structuredClone(original);
     delete p.cycle;
     p.runs = structuredClone(prefix);
@@ -1039,7 +1043,7 @@ export function validatePhysicalCycle(state: State) {
       p.cycle.records.length > 0 && !p.cycle.seed.scenario && p.cycle.seed.skillTest === undefined,
       'Ledger storico reinterpretato.',
     );
-  const { work } = replay(state, p.cycle);
+  const { work } = replay(state, p.cycle, true);
   for (const key of initialSourceCycle(p.cycle)
     ? ([
         'physical',
@@ -1053,7 +1057,8 @@ export function validatePhysicalCycle(state: State) {
       ] as const)
     : (['physical', 'preparation', 'round', 'journey'] as const))
     invariant(
-      digest(work[key] ?? null) === digest(state[key] ?? null),
+      isDeepStrictEqual(work[key], state[key]) ||
+        digest(work[key] ?? null) === digest(state[key] ?? null),
       `Ledger ordinario non riconciliato: ${key}.`,
     );
 }
@@ -1067,7 +1072,7 @@ export function validateCycleReceipts(
     validateEpisodeReceipts(state, commands);
     return;
   }
-  const { receipts } = replay(state, cycle);
+  const { receipts } = replay(state, cycle, true);
   const relevant = commands.filter(
     (c) =>
       (ordinary.has(c.receipt.type as CycleIntent['type']) ||
@@ -1176,7 +1181,8 @@ function originalSeedState(state: State): State {
   );
   invariant(
     sc.pack.manifest.scope === 'original-encounter-v1' &&
-      digest(sc.pack) === digest(state.scenario!.pack) &&
+      (isDeepStrictEqual(sc.pack, state.scenario!.pack) ||
+        digest(sc.pack) === digest(state.scenario!.pack)) &&
       sc.id === state.scenario!.id &&
       sc.play &&
       sc.play.active === null &&

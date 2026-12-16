@@ -257,8 +257,7 @@ function episodeProof(state: State, cycle: CycleState, mutable = false): Proof {
         ? state.episodes.length === 1 && cycle.seed.departure.version === 'camp-departure-v1'
         : cycle.seed.departure.version === 'camp-departure-v2' &&
           state.episodes.length === cycle.seed.departure.receipt.episodeNumber - 1 &&
-          (state.episodes.length < 3 || cycle.version === 5) &&
-          digest(state.episodes) === cycle.seed.departure.chainFingerprint),
+          (state.episodes.length < 3 || cycle.version === 5)),
     'Origine episodio2 mancante.',
   );
   const b = cycle.seed.departure,
@@ -270,6 +269,12 @@ function episodeProof(state: State, cycle: CycleState, mutable = false): Proof {
       players: state.players.map((p) => p.id),
     }),
     proof = proofs.get(context);
+  // The cache owns an isolated copy of the verified past. Check the actual
+  // archives even on a hit, since an import may reuse a valid boundary.
+  const past = proof?.value.work.episodes;
+  const samePast = past && isDeepStrictEqual(past, state.episodes);
+  if (b.version === 'camp-departure-v2' && !samePast)
+    invariant(digest(state.episodes) === b.chainFingerprint, 'Origine episodio2 mancante.');
   let result: Proof;
   if (
     proof &&
@@ -342,7 +347,10 @@ function episodeProof(state: State, cycle: CycleState, mutable = false): Proof {
     result.work.revision++;
   }
   proofs.delete(context);
-  proofs.set(context, { records: digest(cycle.records), value: structuredClone(result) });
+  const { episodes, ...current } = result.work;
+  const value = structuredClone({ work: current, receipts: result.receipts }) as Proof;
+  value.work.episodes = samePast ? past : structuredClone(episodes!);
+  proofs.set(context, { records: digest(cycle.records), value });
   if (proofs.size > 3) proofs.delete(proofs.keys().next().value!);
   return result;
 }

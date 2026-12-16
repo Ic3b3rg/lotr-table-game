@@ -101,6 +101,11 @@ test('third camp starts the fourth adventure and preserves three earlier outcome
   // Warm the archived receipt check and then invalidate it without changing the current turn.
   const { state, commands } = start.payload;
   runtime.validateEpisodeReceipts(state, commands);
+  const savedRevision = state.episodes[0].revision;
+  state.episodes[0].revision++;
+  assert.throws(() => runtime.validateEpisodeReceipts(state, commands), /Origine episodio2/);
+  state.episodes[0].revision = savedRevision;
+  runtime.validateEpisodeReceipts(state, commands);
   const old = state.episodes[1].physical.cycle.seed.departure.requestId;
   assert.ok(commands.some((c) => c.requestId === old));
   assert.throws(() =>
