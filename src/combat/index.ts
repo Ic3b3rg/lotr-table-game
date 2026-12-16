@@ -10,7 +10,7 @@ export type {
 } from './kernel-model';
 export { combatCapability } from './capability';
 export { compileSourceDeployment, verifySourceDeployment } from './deployment-compiler';
-export { generateDeployment } from './deployment';
+export { generateDeployment, scriptedGroup } from './deployment';
 export { compileCombatClosure, verifyCombatClosure, type CombatClosure } from './compiler';
 export { selectGroupInstruction, groupAttackPacket, selectActivationHero } from './selection';
 export { applyGroupHits, preflightCombatGroup, effectiveGroup, boonSupply } from './group';

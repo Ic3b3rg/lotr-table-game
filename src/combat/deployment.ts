@@ -251,3 +251,40 @@ export function assignGroupTokens(
     assigned.push(g);
   }
 }
+
+/** Fixed bonuses belong only to this group, never to the model's random pool. */
+export function scriptedGroup(
+  source: import('../shared/combat').CombatClosureSource,
+  key: string,
+  id: string,
+  placement: Pick<DeployedGroup, 'spaceId' | 'tileSource' | 'position'>,
+): DeployedGroup {
+  const recipe = source.scriptedGroups?.find((r) => r.key === key);
+  check(recipe, 'Ricetta gruppo assente.');
+  return {
+    id,
+    source: recipe.model,
+    battleRecipe: key,
+    bonuses: [...recipe.bonuses],
+    logic: recipe.logic,
+    tokenId: -1,
+    exhausted: false,
+    placed: false,
+    spaceId: placement.spaceId,
+    tileSource: placement.tileSource,
+    position: [...placement.position],
+    figures: recipe.baseStats.map((s, n) => {
+      const stats = { ...s };
+      for (const ref of recipe.bonuses) {
+        const bonus = source.assets.find(
+          (a) => a.source === ref && a.cls === 'EnemyBonusModel',
+        )?.data;
+        check(bonus, 'Bonus fisso assente.');
+        stats.health += Number(bonus.Health);
+        stats.armor += Number(bonus.Armor);
+        stats.sorcery += Number(bonus.Sorcery);
+      }
+      return { id: `${id}/figure/${n}`, ...stats };
+    }),
+  };
+}

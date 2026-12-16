@@ -36,6 +36,10 @@ export function parseScenarioPack(raw: unknown) {
     'Limite storico dei prefab giocabili ampliato senza autorità principale.',
   );
   invariant(
+    pack.manifest.combat?.source.format !== 'combat-closure-A5-v1',
+    'Capitano fuori dal quinto viaggio.',
+  );
+  invariant(
     pack.manifest.combat?.source.format !== 'combat-closure-A3-main-v1' ||
       !!pack.manifest.journeyMain,
     'Combattimento principale viaggio3 senza la propria autorità.',
