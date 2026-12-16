@@ -3058,6 +3058,24 @@ class FrontReplay {
             case 'end-turn':
               this.endTurn(child.hero, path);
               break;
+            case 'discard-one-boon': {
+              const hero = child.hero;
+              const held = (this.resources.boonCustody ?? []).filter(
+                (b) => b.heroId === this.hero(hero).heroId,
+              );
+              if (!held.length) break;
+              const copy =
+                held.length === 1
+                  ? held[0]!.copyId
+                  : this.choose(
+                      hero,
+                      path,
+                      'Scegli un beneficio da scartare.',
+                      held.map((b) => ({ id: b.copyId, label: this.boonName(b.kind) })),
+                    );
+              this.returnBoon(hero, copy, path, 'source-discard');
+              break;
+            }
             case 'rally-reset':
               for (const [n, h] of this.resources.preparation.heroes.entries()) {
                 if (!this.lastStand.active(n)) continue;

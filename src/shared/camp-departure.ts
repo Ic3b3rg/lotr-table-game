@@ -183,6 +183,8 @@ const FourthInstructionSchema = z.discriminatedUnion('op', [
     ...step,
     op: z.literal('investigation'),
     threshold: SourceSchema,
+    warning: SourceSchema,
+    brawl: SourceSchema,
     informant: anchor,
     route: anchor,
   }),

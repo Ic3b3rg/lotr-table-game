@@ -226,7 +226,16 @@ export function createRounds(sync: () => Promise<void>) {
         : current.combat?.current
           ? 'Il gruppo nemico si attiva. Il proprietario indicato completa movimento, carte e conseguenze nel Combattimento; gli altri attendono.'
           : 'Completate l’oscurità e gli eventi nel pannello dell’avventura.';
-      if (battlePhase.threshold !== null)
+      if (current.scenario?.pack.identity.adventureId === 4) {
+        if (battlePhase.threshold === 10)
+          status.textContent +=
+            ' Ogni eroe affronta 3 Paure. Ogni successo nella prova di Spirito ne annulla una.';
+        if (battlePhase.threshold === 26)
+          status.textContent += ' Chi possiede benefici ne scarta uno.';
+        if (current.physical?.active)
+          status.textContent =
+            'Completate la prova e le conseguenze sul telefono del giocatore indicato.';
+      } else if (battlePhase.threshold !== null)
         status.textContent += ` Soglia ${battlePhase.threshold} in corso: completate le istruzioni e i piazzamenti.`;
       if (current.scenario?.pending || current.physical?.active)
         status.textContent += ' La fase attende il ritorno della conseguenza corrente.';

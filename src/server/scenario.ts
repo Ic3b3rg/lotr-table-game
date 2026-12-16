@@ -296,6 +296,16 @@ export function allowScenarioPlay(state: State, command: Command) {
     state.physical?.cycle &&
     (initialSourceCycle(state.physical.cycle) || !!journeyMain(state));
   if (sc.battle) {
+    if (
+      sc.phase === 'action' &&
+      sc.pack.manifest.battleStartup?.version === 'source-camp-departure-A4-v1' &&
+      ['BEGIN_SHADOW', 'CONFIRM_SHADOW_STEP', 'START_RALLY_SCOUT', 'END_RALLY'].includes(
+        command.type,
+      ) &&
+      !sc.pending &&
+      !state.physical?.snapshot.active
+    )
+      return;
     if (command.type === 'SCENARIO_INPUT' && sc.pending) return;
     if (sc.phase === 'action' && sc.pack.manifest.battleStartup?.combat) {
       if (command.type === 'COMBAT_INPUT' && (state.combat?.active || state.combat?.operation))

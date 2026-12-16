@@ -202,6 +202,7 @@ const FrontChildSchema = z.discriminatedUnion('kind', [
   }),
   z.strictObject({ kind: z.literal('scout'), hero: slot, count: z.int().min(1).max(5) }),
   z.strictObject({ kind: z.literal('end-turn'), hero: slot }),
+  z.strictObject({ kind: z.literal('discard-one-boon'), hero: slot }),
   z.strictObject({ kind: z.literal('rally-reset'), hero: slot }),
   z.strictObject({ kind: z.literal('rally-scout'), hero: slot, count: z.int().min(2).max(3) }),
   z.strictObject({
@@ -356,6 +357,7 @@ export const PhysicalResultSchema = z.strictObject({
     'search-recovery',
     'event',
     'end-turn',
+    'discard-one-boon',
     'rally-reset',
     'rally-scout',
     'darkness',

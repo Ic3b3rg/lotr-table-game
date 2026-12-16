@@ -63,9 +63,38 @@ test('third camp starts the fourth adventure and preserves three earlier outcome
     (h) => h.playerId === r.player.body.player.id,
   ).heroId;
   await ok(cycleCommand(r, 'START_TURN', { heroId }, r.player));
+  for (const [round, threat, next] of [
+    [2, 11, 26],
+    [3, 17, 26],
+    [4, 23, 26],
+    [5, 29, 34],
+  ]) {
+    const view = await mainRound(r);
+    assert.equal(view.round.number, round);
+    assert.equal(view.round.phase, 'action');
+    assert.equal(view.scenario.battleRound.threat, threat);
+    assert.equal(view.scenario.threats[0].threshold, next);
+  }
   const backup = await readBackup(r.host);
   const end = backup.payload.state;
-  assert.equal(end.round.activeHeroId, heroId);
+  assert.equal(end.round.activeHeroId, null);
+  const children = end.physical.runs.flatMap((r) => r.program?.children ?? []);
+  assert.equal(children.filter((c) => c.kind === 'rally-scout').length, 12);
+  assert.equal(children.filter((c) => c.kind === 'discard-one-boon').length, 3);
+  assert.deepEqual(
+    children.filter((c) => c.kind === 'group-suffer'),
+    [
+      {
+        kind: 'group-suffer',
+        heroes: [0, 1, 2],
+        hero: 0,
+        family: 'fear',
+        amount: 3,
+        face: 'faceup',
+        negate: 'spirit',
+      },
+    ],
+  );
   assert.deepEqual(end.episodes.slice(0, 2), before.episodes);
   assert.deepEqual(end.episodes[2].scenario, before.scenario);
   assert.deepEqual(end.scenario.battle.campaign.completedAdventureIds, [1, 2, 3]);

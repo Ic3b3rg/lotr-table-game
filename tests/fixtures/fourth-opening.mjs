@@ -68,6 +68,8 @@ export function attachFourthOpening(departure, alternative = 'amber') {
         informant: 'secretA',
         route: 'secretB',
         threshold: 'example.assets:4400',
+        warning: 'example.assets:4401',
+        brawl: 'example.assets:4402',
       }),
       step('board'),
       step('heroes', { anchor: 'heroes' }),

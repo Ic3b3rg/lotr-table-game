@@ -36,6 +36,11 @@ import { beginHeroFailure, advanceConclusion } from '../scenario/conclusion';
 import type { LastStandArtifact } from '../physical-resolution/last-stand-program';
 import { syncPhysicalDefeat, defeatedHeroes } from './physical-defeat';
 import { liveGroupRules } from '../scenario/live-groups';
+import {
+  investigation,
+  investigationThreat,
+  resolveInvestigationThreat,
+} from '../scenario/fourth-opening';
 import { battleCombat, battleDarknessHeroes } from '../scenario/battle-combat';
 import { requiresProvocation } from '../scenario/deployment';
 import { EncounterIntentSchema } from '../shared/scenario';
@@ -92,6 +97,7 @@ function owned(state: State, heroId: string, playerId: string) {
   return hero;
 }
 function darknessHeroes(state: State) {
+  if (investigation(state)) return []; // No darkness in the inn before the brawl.
   if (battleCombat(state)) return battleDarknessHeroes(state);
   if (state.scenario?.pack.manifest.rounds) return sourceDarknessHeroes(state);
   invariant(state.mapGeneration?.status === 'frozen', 'Contesto fisico senza mappa congelata.');
@@ -130,7 +136,7 @@ function finish(
     round.phase = 'rally';
     round.shadowStep = null;
   }
-  if (state.scenario!.pack.manifest.liveGroups) syncPhysicalDefeat(state);
+  if (state.scenario!.pack.manifest.liveGroups || investigation(state)) syncPhysicalDefeat(state);
 }
 function openSourceDarkness(state: State, record: CycleState['records'][number]) {
   const affected = darknessHeroes(state);
@@ -628,7 +634,12 @@ function executeIntent(
       }
     } else {
       round.phase = 'shadow';
-      round.shadowStep = 'enemies';
+      if (investigation(state)) {
+        const { after } = investigationThreat(state);
+        if (after >= 34)
+          fail('BRAWL_PENDING', 'La soglia 34 richiede la rissa. La minaccia non è aumentata.');
+        round.shadowStep = 'threat';
+      } else round.shadowStep = 'enemies';
     }
     const loss = p.snapshot.lastStand?.lossDue;
     if (loss && !state.scenario!.conclusion)
@@ -661,7 +672,11 @@ function executeIntent(
     if (!state.scenario!.rounds) {
       if (c.step === 'enemies') round.shadowStep = 'darkness';
       else if (c.step === 'darkness') round.shadowStep = 'threat';
-      else runId = runSource(state, record, [{ kind: 'rally-reset', hero: 0 }]);
+      else
+        runId = runSource(state, record, [
+          ...resolveInvestigationThreat(state),
+          { kind: 'rally-reset', hero: 0 },
+        ]);
     }
   } else if (c.type === 'START_RALLY_SCOUT') {
     if (round.phase !== 'rally' || progress!.rallyDone)

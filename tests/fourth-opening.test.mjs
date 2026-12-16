@@ -25,6 +25,7 @@ test('a fourth departure rejects missing, duplicate and foreign placements befor
     (x) => (x.instructions[12].handler = x.instructions[11].handler),
     (x) => (x.instructions[4].anchors[0] = 'clue'),
     (x) => (x.instructions[0].route = x.instructions[0].informant),
+    (x) => (x.instructions[0].warning = x.instructions[0].brawl),
     (x) => (x.target.id = 2),
     (x) => (x.continuation = source.continuation),
     (x) => x.board.compiled.layouts[1].walls.pop(),

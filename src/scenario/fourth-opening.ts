@@ -1,3 +1,6 @@
+import type { PhysicalProgram } from '../shared/physical';
+import { defeatedHeroes } from '../server/physical-defeat';
+import type { State } from '../server/state';
 import type { BattleMapArtifact } from '../battle-map';
 import type { BattleDeparture } from '../shared/camp-departure';
 import { invariant } from '../map-freeze/validate';
@@ -36,6 +39,7 @@ export function validateFourthOpening(s: FourthDeparture, board: BattleMapArtifa
     s.target.model === board.source.model.record &&
       first?.op === 'investigation' &&
       first.informant !== first.route &&
+      new Set([first.threshold, first.warning, first.brawl]).size === 3 &&
       steps.length === order.length &&
       steps.every((step, n) => step.op === order[n]),
     'Allestimento della quarta avventura incompleto.',
@@ -85,4 +89,53 @@ export function validateFourthOpening(s: FourthDeparture, board: BattleMapArtifa
       'Piazzamenti successivi della quarta avventura incompleti.',
     );
   }
+}
+
+export function investigation(state: State) {
+  const cap = state.scenario?.pack.manifest.battleStartup;
+  if (cap?.version !== 'source-camp-departure-A4-v1') return;
+  const first = cap.instructions[0];
+  invariant(first?.op === 'investigation', 'Indagine senza istruzioni.');
+  return first;
+}
+
+export function investigationThreat(state: State) {
+  const before = Number(state.scenario!.globals.battleThreat);
+  const heroes = state.preparation!.heroes.length * 2;
+  return { before, after: before + heroes, heroes, tokens: 0, delta: heroes };
+}
+
+export function resolveInvestigationThreat(
+  state: State,
+): Extract<PhysicalProgram, { profile: 'source-fronts-v1' }>['children'] {
+  const first = investigation(state);
+  if (!first) return [];
+  const sc = state.scenario!,
+    { after } = investigationThreat(state);
+  invariant(after < 34, 'I nemici della rissa devono essere collocati.');
+  sc.globals.battleThreat = after;
+  const next = sc.threats[0]!;
+  if (after < next.threshold) return [];
+  const defeated = defeatedHeroes(state);
+  const heroes = state.physical!.heroes.flatMap((h, n) => (defeated.includes(h.heroId) ? [] : [n]));
+  invariant(heroes.length > 0, 'Nessun eroe attivo.');
+  if (next.source === first.threshold) {
+    sc.threats = [{ source: first.warning, threshold: 26 }];
+    sc.globals.battleThreshold = 26;
+    return [
+      {
+        kind: 'group-suffer',
+        heroes,
+        hero: heroes[0]!,
+        family: 'fear',
+        amount: 3,
+        face: 'faceup',
+        negate: 'spirit',
+      },
+    ];
+  }
+  invariant(next.source === first.warning, 'Soglia inattesa nella locanda.');
+  sc.threats = [{ source: first.brawl, threshold: 34 }];
+  sc.globals.battleThreshold = 34;
+  return heroes.map((hero) => ({ kind: 'discard-one-boon', hero }));
 }
