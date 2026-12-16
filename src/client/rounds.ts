@@ -93,7 +93,7 @@ export function createRounds(sync: () => Promise<void>) {
             ? 'Aprite prima la mappa e collocate gli eroi. Poi potete iniziare i round.'
             : 'Avviate i round quando siete pronti. Le prove e Scoperta già risolte restano salvate.'
           : round.phase === 'action'
-            ? 'Ogni eroe svolge un turno completo: da zero a due azioni, anche ripetute. Puoi interagire con una prova o aprire la mappa per viaggiare. Gli attacchi seguiranno con il combattimento.'
+            ? 'Ogni eroe può svolgere fino a due azioni, anche ripetute. Scegli sul telefono una delle azioni disponibili per il tuo eroe.'
             : round.phase === 'shadow'
               ? sourcePhases
                 ? 'Completate le attivazioni e le conseguenze indicate. Poi si risolvono oscurità, eventi e minaccia. Al termine i nemici tornano pronti e ogni eroe effettua Scoperta.'

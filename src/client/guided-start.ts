@@ -147,7 +147,7 @@ export function createGuidedStart(sync: () => Promise<void>) {
         topic = 'start';
         message = personal
           ? 'Inserisci il tuo nome qui sotto. Conserva il codice personale: ti servirà se cambi dispositivo.'
-          : 'Ogni giocatore apre il QR sul proprio telefono e inserisce il suo nome. Il PC resta lo schermo condiviso. Per giocare da questo PC, apri una vista personale.';
+          : 'Collegate i telefoni alla rete Wi-Fi del PC. Ognuno inquadra il QR e inserisce il proprio nome. Il PC mostra il tavolo e salva la partita.';
         target = personal ? '#player-name' : '#invitation';
         label = personal ? 'Inserisci il tuo nome' : 'Mostra il QR e l’ingresso';
       } else if (!prepared && (!expected || waiting)) {
