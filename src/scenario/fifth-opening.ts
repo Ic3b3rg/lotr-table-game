@@ -1,3 +1,4 @@
+import { startScepters } from './fifth-scepters';
 import { assignGroupTokens, generateDeployment, scriptedGroup } from '../combat/deployment';
 import { verifySourceDeployment, type DeploymentArtifact } from '../combat/deployment-compiler';
 import { verifyCombatClosure, type CombatClosure } from '../combat/closure-compiler';
@@ -103,5 +104,5 @@ export function fifthOpening(
     inPlay: [captain],
     spaces: deploymentSpaces(projection, (t) => t === space.tileSource),
   });
-  return { captain, reinforcement };
+  return { captain, reinforcement, scepters: startScepters(projection, entropy) };
 }

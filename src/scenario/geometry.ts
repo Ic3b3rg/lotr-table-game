@@ -4,11 +4,14 @@ import { transform, turn, plus } from '../map-assembly/physical';
 import { digest } from '../map-freeze/hash';
 import { invariant } from '../map-freeze/validate';
 
+export const journeySpaceId = (sourceId: string) =>
+  `space-${Buffer.from(sourceId).toString('base64url')}`;
+
 /** Presentation only: all movement edges come from the frozen movementGraph. */
 export function projectionToJourney(p: Projection, startSpace: string, label: string) {
   const bindings = p.spaces.map((s) => ({
     sourceId: s.id,
-    id: `space-${Buffer.from(s.id).toString('base64url')}`,
+    id: journeySpaceId(s.id),
   }));
   const id = (source: string) => {
     const found = bindings.find((b) => b.sourceId === source);
