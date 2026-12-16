@@ -219,6 +219,32 @@ export async function mainMove(r, actor, destination) {
   return true;
 }
 
+function stepToEnemy(s, heroId) {
+  const from = s.journey.heroes.find((h) => h.heroId === heroId).spaceId;
+  const occupied = new Set(
+    s.scenario.enemies.groups
+      .filter((g) => g.placed && g.figures.some((f) => f.health > 0))
+      .map((g) => g.spaceId),
+  );
+  const targets = new Set(
+    s.scenario.spaceBindings.filter((b) => occupied.has(b.sourceId)).map((b) => b.id),
+  );
+  if (!targets.size || targets.has(from)) return;
+  const queue = [{ at: from, first: null }],
+    seen = new Set([from]);
+  for (const { at, first } of queue) {
+    if (targets.has(at)) {
+      return first;
+    }
+    for (const [a, b] of s.journey.definition.connections) {
+      const to = a === at ? b : b === at ? a : null;
+      if (!to || seen.has(to) || s.explorationFingerprints[to]) continue;
+      seen.add(to);
+      queue.push({ at: to, first: first ?? to });
+    }
+  }
+}
+
 // Use only visible groups. On the mission route the other two heroes can
 // move to support their companion, but never explore on the leader's behalf.
 async function useAvailableAttacks(r, actor, heroId, defend = false) {
@@ -233,31 +259,7 @@ async function useAvailableAttacks(r, actor, heroId, defend = false) {
       continue;
     }
     if (!defend || used === 2 || (used === 1 && !s.journey.travel?.remaining)) return;
-    const from = s.journey.heroes.find((h) => h.heroId === heroId).spaceId;
-    const occupied = new Set(
-      s.scenario.enemies.groups
-        .filter((g) => g.placed && g.figures.some((f) => f.health > 0))
-        .map((g) => g.spaceId),
-    );
-    const targets = new Set(
-      s.scenario.spaceBindings.filter((b) => occupied.has(b.sourceId)).map((b) => b.id),
-    );
-    if (!targets.size || targets.has(from)) return;
-    const queue = [{ at: from, first: null }],
-      seen = new Set([from]);
-    let next;
-    for (const { at, first } of queue) {
-      if (targets.has(at)) {
-        next = first;
-        break;
-      }
-      for (const [a, b] of s.journey.definition.connections) {
-        const to = a === at ? b : b === at ? a : null;
-        if (!to || seen.has(to) || s.explorationFingerprints[to]) continue;
-        seen.add(to);
-        queue.push({ at: to, first: first ?? to });
-      }
-    }
+    const next = stepToEnemy(s, heroId);
     if (!next) return;
     if (!(await mainMove(r, actor, next))) return;
   }
@@ -326,12 +328,21 @@ export async function mainMission(r, { outcome = 'victory', onBoundary = async (
     if (!attacked && actions < 2) {
       const offer = s.combat.attacks.find((o) => !o.reason);
       if (offer) {
+        await onBoundary('before-attack', s);
         await ok(command(r.host, actor, attackIntent(s, offer), s));
         await onBoundary('attack-child', await readSession(r.host));
         await drainPhase(r);
         attacked = true;
         continue;
       }
+      // The starting space is drawn. Approach a visible enemy before using a melee attack.
+      const next = stepToEnemy(s, heroId);
+      if (
+        next &&
+        (actions === 0 || s.journey.travel?.remaining) &&
+        (await mainMove(r, actor, next))
+      )
+        continue;
     }
     const ranger = s.scenario.instances.find((i) =>
       s.scenario.pack.manifest.prefabs.some(

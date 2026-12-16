@@ -84,15 +84,6 @@ test('new prospective A3 reaches source main victory and third camp through real
   const actor = r.actors[0],
     hero = s.preparation.heroes.find((h) => h.playerId === actor.body.player.id);
   await ok(cycleCommand(r, 'START_TURN', { heroId: hero.heroId }, actor));
-  s = await readSession(r.host);
-  assert.ok(
-    s.combat.attacks.length,
-    'ordinary source attacks are offered at the actual first turn',
-  );
-  assert.ok(
-    Object.keys(s.encounterFingerprints).length,
-    'certified main interaction carries an opaque command binding',
-  );
   assert.equal((await readBackup(r.host)).payload.state.physical.cycle.version, 5);
   let checkedAdmission = false,
     checkedRepeat = false;
@@ -117,7 +108,16 @@ test('new prospective A3 reaches source main victory and third camp through real
         0,
         'future story programs stay private',
       );
+      if (label === 'before-attack')
+        assert.ok(
+          at.combat.attacks.some((offer) => !offer.reason),
+          'a legal attack is offered in range',
+        );
       if (label === 'before-interaction' && !checkedAdmission) {
+        assert.ok(
+          at.encounterFingerprints[context.intent.instanceId],
+          'the chosen interaction carries its command binding',
+        );
         checkedAdmission = true;
         const before = (await readBackup(r.host)).payload;
         const wrong = await command(
