@@ -55,8 +55,7 @@ export function createScenario(sync: () => Promise<void>, reader: CardReader) {
       q.kind === 'sprint' ||
       q.kind === 'source-attack' ||
       q.kind === 'hero-choice';
-    if (sc?.mainMission && sc.conclusion && sc.conclusion.stage !== 'conclusion')
-      next.hidden = true;
+    if (sc?.conclusion) next.hidden = true;
     next.textContent =
       q?.kind === 'scout'
         ? 'Rivela Scoperta 2'
