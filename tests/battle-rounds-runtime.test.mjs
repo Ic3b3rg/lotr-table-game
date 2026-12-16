@@ -154,3 +154,31 @@ test('highest-Might alternative keeps ties, ignores nearer lower Might, and reco
   state.journey.heroes[0].removed = true;
   assert.deepEqual(targets(), []);
 });
+
+test('the last defeat stops Shadow before another ready group can draw or target a hero', async () => {
+  const { state } = await phaseState({ groups: true });
+  assert.equal(runtime.beginSourceShadow(state, randomUUID(), '3'.repeat(64)), true);
+  assert.ok(state.scenario.enemies.groups.some((g) => g.placed && !g.exhausted));
+  const cause = {
+    runId: randomUUID(),
+    heroId: state.physical.heroes[0].heroId,
+    instructionHash: '1'.repeat(64),
+  };
+  state.physical.snapshot.lastStand = {
+    version: 1,
+    algorithm: 'sha256-last-stand-counter-rejection-v1',
+    heroes: state.physical.heroes.map((h) => ({ heroId: h.heroId, difficulty: 1, defeated: true })),
+    titles: [],
+    selections: [],
+    random: [],
+    rngCursor: 0,
+    lossDue: cause,
+    terminal: cause,
+    test: null,
+  };
+  const before = structuredClone(state.combat);
+  assert.equal(runtime.advanceSourceActivations(state), false);
+  assert.deepEqual(state.combat, before);
+  assert.equal(runtime.beginHeroFailure(state, 'no-active-heroes', randomUUID()), true);
+  assert.equal(state.scenario.conclusion.outcome, 'failure');
+});
