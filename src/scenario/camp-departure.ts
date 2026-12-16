@@ -564,10 +564,7 @@ function preflight(state: State, raw: unknown) {
   }
   return { ...source, deckSource };
 }
-export function campDepartureOffer(
-  state: State,
-  source: unknown = state.scenario?.pack.manifest.campDeparture,
-): CampDepartureOffer {
+function departurePlan(state: State, source: unknown) {
   const base = {
     available: false,
     reason: 'La partenza richiede le proprie fonti verificate prima dell’avvio.',
@@ -575,10 +572,10 @@ export function campDepartureOffer(
     drawOrder: state.preparation?.heroes.map((h) => h.heroId) ?? [],
     target: null,
   };
-  if (!source) return base;
+  if (!source) return { offer: base, plan: null };
   try {
     const p = preflight(state, source);
-    return {
+    const offer = {
       ...base,
       available: true,
       reason: 'Tutti pronti. Concordate l’ordine indicato e partite insieme.',
@@ -589,9 +586,16 @@ export function campDepartureOffer(
         deckSource: p.deckSource,
       }),
     };
+    return { offer, plan: p };
   } catch (e) {
-    return { ...base, reason: e instanceof Error ? e.message : base.reason };
+    return { offer: { ...base, reason: e instanceof Error ? e.message : base.reason }, plan: null };
   }
+}
+export function campDepartureOffer(
+  state: State,
+  source: unknown = state.scenario?.pack.manifest.campDeparture,
+): CampDepartureOffer {
+  return departurePlan(state, source).offer;
 }
 export function beginCampDeparture(
   state: State,
@@ -610,10 +614,9 @@ export function beginCampDeparture(
   const pending = state.scenario?.pending;
   if (!pending || pending.id !== actor.pendingId || pending.fingerprint !== actor.sourceFingerprint)
     throw new ApiError(409, 'STALE_SCENARIO_REQUEST', 'La richiesta del campo è cambiata.');
-  const offer = campDepartureOffer(state, source);
-  if (!offer.available || input.offerFingerprint !== offer.fingerprint)
+  const { offer, plan: p } = departurePlan(state, source);
+  if (!p || input.offerFingerprint !== offer.fingerprint)
     throw new ApiError(409, 'CAMP_DEPARTURE_GATED', offer.reason);
-  const p = preflight(state, source);
   const seed = entropy();
   invariant(/^[a-f0-9]{64}$/.test(seed), 'Entropia partenza non valida.');
   const material = materializeCampDecks(p.deckSource, { seed });

@@ -24,7 +24,7 @@ export function backupView(sync: () => Promise<void>) {
     void action(async () => {
       error.hidden = true;
       try {
-        const backup = await request('/api/backups');
+        const backup = await request('/api/backups', undefined, 60_000);
         BackupPreviewSchema.parse(backup);
         const url = URL.createObjectURL(
           new Blob([JSON.stringify(backup)], { type: 'application/json' }),

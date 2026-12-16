@@ -128,3 +128,24 @@ An isolated third-adventure startup using local materials checked the three
 opening Scouts before hero placement. Each owner received three options. The
 shared view and both other seats received none. The complete programs and map
 projection stayed on the host. This check covers the opening only.
+
+## Three-seat continuation from the first adventure
+
+In the digital run the second camp refused departure even after all three
+confirmations at revision 325. Its battle pack had no separate declaration of
+the benefit supply. Departure now checks the saved physical program and exact
+counts against the first adventure, the same source used at campaign creation.
+A conflicting local declaration still blocks departure. Tests use unequal
+counts so changing their order is detectable.
+
+The same three seats resumed from revision 325. They left camp at revision 326,
+resolved all three private opening Scouts and started a legal A3 turn at 348.
+The 25,991,663-byte backup from departure restored on a separate empty host
+without packs. Both archives and all 321 command receipts matched after
+accounting for the restore generation, revision and timestamp. This exercise
+uses a shared desktop and three browser contexts on one machine.
+
+The oversized upload test reproduced an intermittent connection reset during
+the write. The host now consumes excess bytes without storing them before
+replying with 413. Ten consecutive isolated runs passed. The backup download
+has a separate one-minute client timeout to accommodate the full history.
