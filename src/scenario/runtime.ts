@@ -559,11 +559,14 @@ function execute(
       break;
     }
     case 'whenTrue': {
-      invariant(battlePhase(state), 'Prontezza fuori dalle fasi certificate.');
+      invariant(
+        a.origin.type === 'FFG.Common.Actions.CheckBool' ? journeyMain(state) : battlePhase(state),
+        'Condizione fuori dal proprio episodio.',
+      );
       const v = variable(sc, i, a.ref)[a.ref.name];
-      invariant(typeof v === 'boolean', 'BoolAllTrue senza bool.');
+      invariant(typeof v === 'boolean', 'Condizione senza valore booleano.');
       if (v) {
-        invariant(send(sc, i, a.event), 'Prontezza senza ramo fonte.');
+        invariant(send(sc, i, a.event), 'Condizione senza ramo fonte.');
         return;
       }
       break;

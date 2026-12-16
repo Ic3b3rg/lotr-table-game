@@ -65,6 +65,8 @@ const sourceHandlers: Record<string, ScenarioAction['op'] | ScenarioAction['op']
 };
 
 export function validateSourceHandler(action: ScenarioAction, main = false) {
+  if (main && action.op === 'whenTrue' && action.origin.type === 'FFG.Common.Actions.CheckBool')
+    return;
   // These mandatory reveal aliases were traced for the prospective A3 form.
   // SetFlag copies FsmBool.Value; StoreKey assigns LocalizationPacket.Key.
   if (

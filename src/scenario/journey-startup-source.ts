@@ -127,14 +127,28 @@ export function validateJourneyDepartureSource(raw: unknown) {
       digest(geometry.cornerSin) === digest([0.5, 1, 0.5, -0.5, -1, -0.5]),
     'Ricetta, ordine o posa viaggio3 diversi dalla fonte.',
   );
+  // The placement catalog is complete even for types never drawn by
+  // collectPools. Fixed references and group members bypass that type test.
+  // Keep the full generator intact and check all paths into an assignment.
+  const direct = new Set([
+    ...selection.adventureEncounterSources,
+    ...selection.sections.flatMap((section) => section.fixedEncounterSources),
+    ...selection.groups.flatMap((group) => [...group.requiredSources, ...group.optionalSources]),
+    ...selection.incoming.randomEncounterPool,
+    ...selection.incoming.itemEncounterPool,
+  ]);
   invariant(
-    placement.models.every((model) =>
-      pack.manifest.prefabs.some(
-        (p) =>
-          p.source === model.prefab.source &&
-          p.modelSource === model.source &&
-          p.encounterId === model.id,
-      ),
+    placement.models.every(
+      (model) =>
+        (main &&
+          !direct.has(model.source) &&
+          [1, 3].includes(selection.encounters[model.index]!.type)) ||
+        pack.manifest.prefabs.some(
+          (p) =>
+            p.source === model.prefab.source &&
+            p.modelSource === model.source &&
+            p.encounterId === model.id,
+        ),
     ) &&
       geometry.tiles.every((tile) =>
         tile.hexes.every((hex) => hex.render?.polygon.length === 6 && hex.render.uv.length === 6),

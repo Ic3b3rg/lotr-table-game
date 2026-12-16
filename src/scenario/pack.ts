@@ -340,6 +340,15 @@ export function parseScenarioPack(raw: unknown) {
         );
         const typeOf = (ref: { scope: 'local' | 'global'; name: string }) =>
           (ref.scope === 'local' ? locals : globals).get(ref.name)?.type;
+        if (a.op === 'whenTrue')
+          invariant(
+            pack.manifest.journeyMain &&
+              a.ref.scope === 'local' &&
+              typeOf(a.ref) === 'bool' &&
+              a.event === 'FINISHED' &&
+              s.transitions[a.event] !== undefined,
+            'Controllo di rivelazione senza flag locale o ramo di completamento.',
+          );
         const integerRefs = [
           ...(a.op === 'chooseHero' ? [a.target] : []),
           ...(a.op === 'awardTitle' ? [a.recipient] : []),
