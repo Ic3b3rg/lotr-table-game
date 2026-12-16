@@ -1,3 +1,4 @@
+import { isFifthJourney } from '../scenario/fifth-opening';
 import { verifyDepartureStock } from '../scenario/camp-departure';
 import { bindFixedJourney, loadFixedJourney } from '../scenario/fixed-journey';
 import { answerBattleStartup } from '../scenario/battle-startup';
@@ -278,7 +279,7 @@ export function allowScenarioPlay(state: State, command: Command) {
       'L’avventura è conclusa. Proseguite insieme verso il campo; turni, esplorazioni e attacchi sono terminati.',
     );
   }
-  if (sc.journeyStartup && !journeyMain(state)) {
+  if (sc.journeyStartup && !journeyMain(state) && !isFifthJourney(state)) {
     if (command.type === 'SCENARIO_INPUT' && sc.pending) return;
     if (command.type === 'CYCLE_INPUT' && state.physical?.cycle?.pending) return;
     if (command.type === 'COMBAT_INPUT' && state.combat?.operation) return;
@@ -294,7 +295,7 @@ export function allowScenarioPlay(state: State, command: Command) {
   const original =
     sc.pack.manifest.scope === 'original-encounter-v1' &&
     state.physical?.cycle &&
-    (initialSourceCycle(state.physical.cycle) || !!journeyMain(state));
+    (initialSourceCycle(state.physical.cycle) || !!journeyMain(state) || isFifthJourney(state));
   if (sc.battle) {
     const inn = sc.pack.manifest.battleStartup?.version === 'source-camp-departure-A4-v1';
     if (

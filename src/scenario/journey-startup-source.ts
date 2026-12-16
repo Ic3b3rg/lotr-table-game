@@ -30,7 +30,7 @@ export function validateJourneyDepartureSource(raw: unknown) {
       pack.identity.adventureId === 3 &&
       pack.identity.adventureSource === s.target.model &&
       pack.principal === s.target.principal &&
-      cap &&
+      cap?.version === 'source-journey-startup-A3-v1' &&
       cap.generatorHash === s.generatorHash &&
       digest(cap.heroIds) === digest(s.heroIds) &&
       pack.manifest.startupPreparation &&

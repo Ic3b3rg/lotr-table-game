@@ -62,7 +62,7 @@ export const EpisodeArchiveSchema = BaseStateSchema.pick({
 });
 export type EpisodeArchive = z.infer<typeof EpisodeArchiveSchema>;
 export const StateSchema = BaseStateSchema.extend({
-  episodes: z.array(EpisodeArchiveSchema).min(1).max(3).optional(),
+  episodes: z.array(EpisodeArchiveSchema).min(1).max(4).optional(),
 }).superRefine((state, ctx) => {
   if (state.schemaVersion <= 36 && hasJourneyMainForms(state))
     ctx.addIssue({

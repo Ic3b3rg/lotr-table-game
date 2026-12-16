@@ -6,7 +6,7 @@ import { invariant } from '../map-freeze/validate';
 import { digest } from '../map-freeze/hash';
 import { cycleUUID } from '../physical-resolution/cycle-request';
 import { compileSourceDeployment, linkedEnemySources } from '../combat/deployment-compiler';
-import { assignGroupTokens } from '../combat/deployment';
+import { assignGroupTokens, scriptedGroup } from '../combat/deployment';
 import { generateBattleDeployment } from './battle-deployment';
 import { livingEnemyGroups } from './deployment';
 import { battleSpatial } from './battle-combat';
@@ -275,29 +275,11 @@ export function materializeBattleSpawn(
     return;
   }
   const id = cycleUUID({ scenario: sc.id, effectId, kind: 'battle-scripted-group' }),
-    group: DeployedGroup = {
-      id,
-      source: recipe.model,
-      battleRecipe: recipe.key,
-      bonuses: [...recipe.bonuses],
-      logic: recipe.logic,
-      tokenId: -1,
-      exhausted: false,
-      placed: false,
+    group = scriptedGroup(cap.combat.source, recipe.key, id, {
       spaceId: cell,
       tileSource: sc.pack.identity.adventureSource,
       position: pose,
-      figures: recipe.baseStats.map((s, n) => {
-        const stats = { ...s };
-        for (const ref of recipe.bonuses) {
-          const bonus = cap.combat.source.assets.find((a) => a.source === ref)!.data;
-          stats.health += Number(bonus.Health);
-          stats.armor += Number(bonus.Armor);
-          stats.sorcery += Number(bonus.Sorcery);
-        }
-        return { id: `${id}/figure/${n}`, ...stats };
-      }),
-    };
+    });
   assignGroupTokens(
     {
       ...compileSourceDeployment(cap.deployment).compiled,

@@ -34,7 +34,11 @@ export type DeploymentContext = {
 };
 const f = Math.fround;
 /** Source selection algorithm with an independent, journaled stream; not Unity RNG parity. */
-export function generateDeployment(raw: DeploymentArtifact, context: DeploymentContext) {
+export function generateDeployment(
+  raw: DeploymentArtifact,
+  context: DeploymentContext,
+  fixed?: { model: string; spaceId: string | null },
+) {
   const { compiled: a } = verifySourceDeployment(raw);
   const c = structuredClone(context);
   check(
@@ -85,11 +89,16 @@ export function generateDeployment(raw: DeploymentArtifact, context: DeploymentC
   const eligible = () =>
     a.models.filter(
       (m) =>
+        (!fixed || m.source === fixed.model) &&
         meetsEnemyFilter(m.traits, c.filter) &&
         cost(m.costs, 1) <= remaining &&
         units(m.source) < m.capacity,
     );
-  const spaces = c.spaces.filter((s) => !c.sections || c.sections.includes(s.sectionId));
+  const spaces = c.spaces.filter(
+    (s) =>
+      (!fixed || fixed.spaceId === null || s.id === fixed.spaceId) &&
+      (!c.sections || c.sections.includes(s.sectionId)),
+  );
   const result = (reason: 'no-budget' | 'no-space' | 'no-eligible-model' | null) => ({
     groups,
     remaining,
@@ -102,7 +111,7 @@ export function generateDeployment(raw: DeploymentArtifact, context: DeploymentC
   if (!eligible().length) return result('no-eligible-model');
   let created = 0;
   const spawn = () => {
-    const m = pick('model', eligible(), (m) => m.source),
+    const m = fixed ? eligible()[0]! : pick('model', eligible(), (m) => m.source),
       id = `${c.id}/group/${created++}`;
     remaining -= cost(m.costs, 1);
     groups.push({
@@ -171,6 +180,18 @@ export function generateDeployment(raw: DeploymentArtifact, context: DeploymentC
     return false;
   };
   spawn();
+  // A scripted single figure spends the residual budget only on its bonuses.
+  // Neither the model nor its location requires a random draw.
+  if (fixed) {
+    const group = groups[0]!;
+    for (let n = 0; n < a.maxBonusCount && remaining > 0; n++) if (!addBonus()) break;
+    assignGroupTokens(a, c.inPlay, groups);
+    const space = fixed.spaceId === null ? pick('space-fallback', spaces, (s) => s.id) : spaces[0]!;
+    group.tileSource = space.tileSource;
+    group.spaceId = space.id;
+    group.position = [...space.position];
+    return result(null);
+  }
   const spentTarget = f(
     f(0.7) + f(f(1 - f(0.7)) * f(Math.min(1, Math.max(0, f(c.threat / c.limit))))),
   );
@@ -250,4 +271,41 @@ export function assignGroupTokens(
     }
     assigned.push(g);
   }
+}
+
+/** Fixed bonuses belong only to this group, never to the model's random pool. */
+export function scriptedGroup(
+  source: import('../shared/combat').CombatClosureSource,
+  key: string,
+  id: string,
+  placement: Pick<DeployedGroup, 'spaceId' | 'tileSource' | 'position'>,
+): DeployedGroup {
+  const recipe = source.scriptedGroups?.find((r) => r.key === key);
+  check(recipe, 'Ricetta gruppo assente.');
+  return {
+    id,
+    source: recipe.model,
+    battleRecipe: key,
+    bonuses: [...recipe.bonuses],
+    logic: recipe.logic,
+    tokenId: -1,
+    exhausted: false,
+    placed: false,
+    spaceId: placement.spaceId,
+    tileSource: placement.tileSource,
+    position: [...placement.position],
+    figures: recipe.baseStats.map((s, n) => {
+      const stats = { ...s };
+      for (const ref of recipe.bonuses) {
+        const bonus = source.assets.find(
+          (a) => a.source === ref && a.cls === 'EnemyBonusModel',
+        )?.data;
+        check(bonus, 'Bonus fisso assente.');
+        stats.health += Number(bonus.Health);
+        stats.armor += Number(bonus.Armor);
+        stats.sorcery += Number(bonus.Sorcery);
+      }
+      return { id: `${id}/figure/${n}`, ...stats };
+    }),
+  };
 }

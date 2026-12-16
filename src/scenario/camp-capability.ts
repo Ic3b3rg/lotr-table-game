@@ -3,15 +3,28 @@ import type { ScenarioPack } from '../shared/scenario';
 import { digest } from '../map-freeze/hash';
 import { invariant } from '../map-freeze/validate';
 
+export function supportsCamp(pack: ScenarioPack) {
+  const { scope, battleStartup, campDeparture } = pack.manifest;
+  if (scope === 'original-encounter-v1') return true;
+  if (scope === 'battle-startup-v1')
+    return (
+      battleStartup?.version === 'source-camp-departure-A4-v1' &&
+      battleStartup.carryCamp === true &&
+      pack.identity.adventureId === 4 &&
+      pack.manifest.failure?.next.id === 5
+    );
+  return (
+    scope === 'battle-combat-v1' &&
+    battleStartup?.continuation !== undefined &&
+    digest(campDeparture) === digest(battleStartup.continuation)
+  );
+}
+
 export function validateCampCapability(pack: ScenarioPack) {
   const cap = pack.manifest.campSkills;
   if (!cap) return;
   invariant(
-    (pack.manifest.scope === 'original-encounter-v1' ||
-      (pack.manifest.scope === 'battle-combat-v1' &&
-        pack.manifest.battleStartup?.continuation !== undefined &&
-        digest(pack.manifest.campDeparture) ===
-          digest(pack.manifest.battleStartup.continuation))) &&
+    supportsCamp(pack) &&
       pack.manifest.failure &&
       cap.failureFingerprint === digest(pack.manifest.failure),
     'Campo senza conclusione fonte corrispondente.',

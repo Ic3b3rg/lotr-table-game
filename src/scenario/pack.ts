@@ -36,6 +36,10 @@ export function parseScenarioPack(raw: unknown) {
     'Limite storico dei prefab giocabili ampliato senza autorità principale.',
   );
   invariant(
+    pack.manifest.combat?.source.format !== 'combat-closure-A5-v1',
+    'Capitano fuori dal quinto viaggio.',
+  );
+  invariant(
     pack.manifest.combat?.source.format !== 'combat-closure-A3-main-v1' ||
       !!pack.manifest.journeyMain,
     'Combattimento principale viaggio3 senza la propria autorità.',
@@ -331,6 +335,8 @@ export function parseScenarioPack(raw: unknown) {
       );
       for (const a of s.actions) {
         validateSourceHandler(a, !!pack.manifest.journeyMain);
+        if (a.op === 'spawnRandom')
+          invariant(!a.sections?.some((n) => n > 3), 'Sezione nemici fuori dalla mappa.');
         invariant(
           pack.manifest.journeyStartup ||
             !(
@@ -772,7 +778,7 @@ export function validateScenarioBinding(pack: ScenarioPack, p: Projection) {
           const hash =
             target.kind === 'start' || startVariable
               ? p.sections.find((s) => s.id === 0)!.tiles[0]!.hashId
-              : pack.manifest.journeyStartup &&
+              : pack.manifest.journeyStartup?.version === 'source-journey-startup-A3-v1' &&
                   target.kind === 'variable' &&
                   target.ref.scope === 'global' &&
                   target.ref.name === pack.manifest.journeyStartup.rangerTileBinding
@@ -781,7 +787,9 @@ export function validateScenarioBinding(pack: ScenarioPack, p: Projection) {
                     .find((tile) =>
                       p.assignments.some(
                         (a) =>
-                          a.prefab.source === pack.manifest.journeyStartup!.rangerPrefab &&
+                          pack.manifest.journeyStartup?.version ===
+                            'source-journey-startup-A3-v1' &&
+                          a.prefab.source === pack.manifest.journeyStartup.rangerPrefab &&
                           p.spaces.some(
                             (space) => space.id === a.spaceId && space.tileSource === tile.source,
                           ),

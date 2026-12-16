@@ -23,8 +23,8 @@ const mappedItem = z.strictObject({
   source: SourceSchema,
 });
 export const GenerationContextSchema = HistorySchema.extend({
-  policy: z.enum(['new-base-A1-v1', 'camp-A3-v1']),
-  adventureId: z.union([z.literal(1), z.literal(3)]),
+  policy: z.enum(['new-base-A1-v1', 'camp-A3-v1', 'camp-A5-v1']),
+  adventureId: z.union([z.literal(1), z.literal(3), z.literal(5)]),
   adventureSource: SourceSchema,
   builderSource: SourceSchema,
   catalogId: ContentIdSchema,
@@ -88,6 +88,8 @@ export const AttemptRecordSchema = z.strictObject({
   rng: SourceRandomStateSchema.nullable(),
   evidenceFingerprint: HashSchema,
 });
+// Less than the 200,000-observation bound even at the last 30-second deadline.
+export const FIFTH_CLOCK_STEP_MS = 0.2;
 export const NodePolicySchema = z.strictObject({
   policy: z.literal('node-clean-attempt-v1'),
   workerWallMilliseconds: z.literal(60000),
@@ -158,8 +160,8 @@ const selectedModel = z.strictObject({
 });
 export const ProjectionDataSchema = z.strictObject({
   formatVersion: z.literal(1),
-  algorithm: z.enum(['frozen-A1-v1', 'frozen-A3-v1']),
-  validationVersion: z.enum(['A1-semantic-v1', 'A3-semantic-v1']),
+  algorithm: z.enum(['frozen-A1-v1', 'frozen-A3-v1', 'frozen-A5-v1']),
+  validationVersion: z.enum(['A1-semantic-v1', 'A3-semantic-v1', 'A5-semantic-v1']),
   sourceParity: z.literal('not-certified'),
   provenance,
   packFingerprint: HashSchema,
@@ -168,7 +170,9 @@ export const ProjectionDataSchema = z.strictObject({
   requestedSeed: Int32Schema,
   successfulSeed: Int32Schema,
   attempts: z.array(AttemptRecordSchema).max(63),
-  policy: NodePolicySchema,
+  policy: NodePolicySchema.extend({
+    stepMilliseconds: z.union([z.literal(0), z.literal(FIFTH_CLOCK_STEP_MS)]),
+  }),
   numericalPolicy: z.literal('portable-transform-f32-v1'),
   floatPolicy: z.literal('float32-per-operation-v1'),
   inputFingerprint: HashSchema,

@@ -123,11 +123,11 @@ export function parseEncounterInput(value: unknown) {
   const checkRef = (r: string) => {
     if (!files.has(r.slice(0, r.lastIndexOf(':')))) fail(`File placement non dichiarato: ${r}.`);
   };
-  const a3 = selection.algorithm === 'source-selection-A3-v1';
+  const sevenSections = selection.algorithm !== 'source-selection-v1';
   if (
-    p.sections.length !== (a3 ? 7 : 4) ||
-    (raw.algorithm === 'source-map-encounters-A3-v1') !== a3 ||
-    (p.algorithm === 'source-encounter-placement-pack-A3-v1') !== a3
+    p.sections.length !== (sevenSections ? 7 : 4) ||
+    (raw.algorithm === 'source-map-encounters-A3-v1') !== sevenSections ||
+    (p.algorithm === 'source-encounter-placement-pack-A3-v1') !== sevenSections
   )
     fail('Placement di un’altra ricetta.');
   const models = new Set(selection.encounters.map((e) => e.source));

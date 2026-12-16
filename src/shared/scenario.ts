@@ -407,6 +407,9 @@ export const ScenarioActionSchema = z.discriminatedUnion('op', [
   action('awardXP', { amount: z.int().min(0).max(99) }),
   action('nextAdventure', { source: SourceSchema, id: Int32Schema }),
   action('proceed', {}),
+  action('scepter', { first: SourceTextSchema, last: SourceTextSchema }),
+  action('pool', {}),
+  action('entrance', {}),
   action('endGame', { success: z.literal(true) }),
   action('physical', { text: SourceTextSchema, program: PhysicalProgramSchema }),
   action('message', {
@@ -418,6 +421,8 @@ export const ScenarioActionSchema = z.discriminatedUnion('op', [
     recovery: SearchRecoverySchema.optional(),
     boon: BoonKindSchema.optional(),
     sprint: z.literal(1).optional(),
+    journeyFear: z.literal(true).optional(),
+    journeyAlarm: z.literal(true).optional(),
     battleArrow: z.literal('random-active-agility-v1').optional(),
     battleSuffering: z
       .strictObject({
@@ -495,6 +500,10 @@ export const ScenarioActionSchema = z.discriminatedUnion('op', [
   }),
   action('removeEnemies', {}),
   action('spawnRandom', {
+    fixedAtNode: SourceSchema.optional(),
+    sentry: z
+      .strictObject({ model: SourceSchema, activation: SourceSchema, logic: SourceSchema })
+      .optional(),
     suffering: NegatedSufferingSchema.optional(),
     points: VariableRefSchema,
     text: SourceTextSchema,
@@ -515,7 +524,7 @@ export const ScenarioActionSchema = z.discriminatedUnion('op', [
       MustHaveAll: Int32Schema,
       ExcludeIfAny: Int32Schema,
     }),
-    sections: z.array(z.int().min(0).max(3)).max(4).nullable(),
+    sections: z.array(z.int().min(0).max(6)).max(4).nullable(),
   }),
   action('release', {}),
   action('stop', {}),
@@ -596,7 +605,7 @@ export const ScenarioPackSchema = z.strictObject({
   formatVersion: z.literal(1),
   algorithm: z.literal('source-startup-ir-v1'),
   identity: z.strictObject({
-    adventureId: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+    adventureId: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
     adventureSource: SourceSchema,
     language: z.literal('Italian'),
   }),
@@ -959,6 +968,22 @@ const SprintExplorationAttemptSchema = TurnExplorationAttemptSchema.extend({
   sprintOrigin: z.strictObject({ version: z.literal('source-sprint-v1'), attemptId: z.uuid() }),
 });
 export const ScenarioSchema = z.strictObject({
+  scepters: z
+    .strictObject({
+      target: z.int().min(0).max(3),
+      pool: z.string().min(1).max(350),
+      tokens: z
+        .array(
+          z.strictObject({
+            encounterId: z.int().min(100801).max(100804),
+            spaceId: z.string().min(1).max(350),
+            holder: ContentIdSchema.nullable(),
+            spent: z.boolean(),
+          }),
+        )
+        .length(4),
+    })
+    .optional(),
   journeyMain: JourneyMainStateSchema.optional(),
   journeyStartup: JourneyStartupStateSchema.optional(),
   battle: BattleStartupStateSchema.optional(),
@@ -970,6 +995,7 @@ export const ScenarioSchema = z.strictObject({
         'source-lair-victory-v1',
         'source-battle-victory-v1',
         'source-journey-main-A3-v1',
+        'source-journey-main-A5-v1',
       ]),
       id: z.uuid(),
       outcome: z.enum(['failure', 'victory']),
@@ -1271,34 +1297,108 @@ export const ScenarioSchema = z.strictObject({
 });
 export type Scenario = z.infer<typeof ScenarioSchema>;
 const publicExplorations = ScenarioSchema.shape.explorations.unwrap();
-export const ScenarioViewSchema = ScenarioSchema.extend({
+const missionMap = {
+  entries: z
+    .array(
+      z.strictObject({
+        instanceId: z.string().max(200),
+        action: z.union([
+          z.strictObject({
+            op: z.literal('confirm'),
+            text: SourceTextSchema,
+            label: SourceTextSchema,
+            cancelLabel: SourceTextSchema,
+          }),
+          z.strictObject({
+            op: z.literal('choice'),
+            text: SourceTextSchema,
+            options: z
+              .array(
+                z.strictObject({
+                  event: z.string().max(100),
+                  label: SourceTextSchema,
+                  cost: z.literal('interact'),
+                }),
+              )
+              .max(10),
+          }),
+        ]),
+      }),
+    )
+    .max(500),
+
+  unexplored: z.array(z.string().max(100)).max(200),
+  groups: z
+    .array(
+      z.strictObject({
+        groupId: z.string().max(350),
+        name: z.string().max(1000),
+        bonuses: z
+          .array(z.strictObject({ name: z.string().max(1000), description: z.string().max(16384) }))
+          .max(10),
+      }),
+    )
+    .max(100),
+  markers: z
+    .array(
+      z.strictObject({
+        id: z.string().max(350),
+        kind: z.enum(['enemy', 'exploration']),
+        label: z.string().max(1000),
+        x: z.number(),
+        y: z.number(),
+      }),
+    )
+    .max(300),
+};
+const journeyRound = {
+  exploration: z.strictObject({
+    text: SourceTextSchema,
+    label: SourceTextSchema,
+    cancelLabel: SourceTextSchema,
+  }),
+
+  round: z.int().positive(),
+  threat: z.int(),
+  limit: z.int().positive(),
+  stage: z.string().max(30).nullable(),
+  threshold: z.int().nullable(),
+  darkness: z.boolean(),
+  exploring: z.boolean(),
+  change: z
+    .strictObject({
+      before: z.int(),
+      after: z.int(),
+      delta: z.int(),
+      heroes: z.int(),
+      tokens: z.int(),
+      tiles: z.int(),
+    })
+    .nullable(),
+};
+export const ScenarioViewSchema = ScenarioSchema.omit({ scepters: true }).extend({
   // Before placement the public map is empty. The saved scenario still needs its full geometry.
   tiles: z.array(ScenarioSchema.shape.tiles.element).max(200),
   spaceBindings: z.array(ScenarioSchema.shape.spaceBindings.element).max(1000),
   campContinuation: z.boolean().optional(),
   journeyStartup: JourneyStartupStateSchema.pick({ version: true, stage: true }).optional(),
+  patrol: z
+    .strictObject({
+      ...missionMap,
+      ...journeyRound,
+      holders: z.array(ContentIdSchema).max(4),
+      limit: z.literal(90),
+      destination: AdventureFailureCapabilitySchema.shape.next.nullable(),
+      bonusText: SourceTextSchema.nullable(),
+    })
+    .optional(),
   mainMission: z
     .strictObject({
       remaining: z.int().min(0).max(3),
       found: z.boolean(),
       tokens: JourneyMainStateSchema.shape.tokens,
-      round: z.int().positive(),
-      threat: z.int(),
+      ...journeyRound,
       limit: z.literal(68),
-      stage: z.string().max(30).nullable(),
-      threshold: z.int().nullable(),
-      darkness: z.boolean(),
-      exploring: z.boolean(),
-      change: z
-        .strictObject({
-          before: z.int(),
-          after: z.int(),
-          delta: z.int(),
-          heroes: z.int(),
-          tokens: z.int(),
-          tiles: z.int(),
-        })
-        .nullable(),
       lastTest: z
         .strictObject({
           heroId: ContentIdSchema,
@@ -1307,64 +1407,7 @@ export const ScenarioViewSchema = ScenarioSchema.extend({
           total: z.int().nullable(),
         })
         .nullable(),
-      entries: z
-        .array(
-          z.strictObject({
-            instanceId: z.string().max(200),
-            action: z.union([
-              z.strictObject({
-                op: z.literal('confirm'),
-                text: SourceTextSchema,
-                label: SourceTextSchema,
-                cancelLabel: SourceTextSchema,
-              }),
-              z.strictObject({
-                op: z.literal('choice'),
-                text: SourceTextSchema,
-                options: z
-                  .array(
-                    z.strictObject({
-                      event: z.string().max(100),
-                      label: SourceTextSchema,
-                      cost: z.literal('interact'),
-                    }),
-                  )
-                  .max(10),
-              }),
-            ]),
-          }),
-        )
-        .max(500),
-      exploration: z.strictObject({
-        text: SourceTextSchema,
-        label: SourceTextSchema,
-        cancelLabel: SourceTextSchema,
-      }),
-      unexplored: z.array(z.string().max(100)).max(200),
-      groups: z
-        .array(
-          z.strictObject({
-            groupId: z.string().max(350),
-            name: z.string().max(1000),
-            bonuses: z
-              .array(
-                z.strictObject({ name: z.string().max(1000), description: z.string().max(16384) }),
-              )
-              .max(10),
-          }),
-        )
-        .max(100),
-      markers: z
-        .array(
-          z.strictObject({
-            id: z.string().max(350),
-            kind: z.enum(['enemy', 'exploration']),
-            label: z.string().max(1000),
-            x: z.number(),
-            y: z.number(),
-          }),
-        )
-        .max(300),
+      ...missionMap,
       destination: AdventureFailureCapabilitySchema.shape.next.nullable(),
       bonusText: SourceTextSchema.nullable(),
     })
@@ -1579,7 +1622,11 @@ export function scenarioView(sc: Scenario | null): ScenarioView | null {
   // adventure's full program on the host, including during preparation.
   const { campDeparture, ...manifest } = sc.pack.manifest;
   const publicPack = structuredClone({ ...sc.pack, manifest });
-  if (publicPack.manifest.battleStartup) delete publicPack.manifest.battleStartup.continuation;
+  if (publicPack.manifest.battleStartup) {
+    delete publicPack.manifest.battleStartup.continuation;
+    if (publicPack.manifest.battleStartup.version === 'source-camp-departure-A4-v1')
+      delete publicPack.manifest.battleStartup.fifth;
+  }
   const opening = publicPack.manifest.battleStartup?.instructions[0];
   if (opening?.op === 'investigation') {
     // Both draws remain private even for the shared PC and on reconnect.

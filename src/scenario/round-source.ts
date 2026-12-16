@@ -1,3 +1,4 @@
+import { fifthGroupLogic, isFifthJourney } from '../scenario/fifth-opening';
 import { battleLogicGroup } from './battle-phase-runtime';
 import { journeyMain } from './journey-main';
 import type { State } from '../server/state';
@@ -87,7 +88,8 @@ function threatBoundary(state: State, after: number) {
     after >= data.threat.limit &&
     !sc.pack.manifest.threatContinuations &&
     !battlePhase(state) &&
-    !journeyMain(state)
+    !journeyMain(state) &&
+    !isFifthJourney(state)
   )
     fail(
       'La minaccia raggiungerebbe la perdita dell’avventura, il cui seguito non è ancora disponibile. Nessun tick o aumento è stato applicato.',
@@ -124,14 +126,17 @@ export function preflightSourceShadow(state: State, entropy?: string) {
   }
   if (
     integer(state, data.bindings.threat) >= data.threat.limit &&
-    (state.scenario!.pack.manifest.threatContinuations || battlePhase(state) || journeyMain(state))
+    (state.scenario!.pack.manifest.threatContinuations ||
+      battlePhase(state) ||
+      journeyMain(state) ||
+      isFifthJourney(state))
   ) {
     validateFailureParty(state);
     return;
   }
   const battle = battlePhase(state);
   const main = journeyMain(state);
-  if (battle || main) {
+  if (battle || main || isFifthJourney(state)) {
     const kinds = [
       ...new Set(
         (
@@ -179,7 +184,7 @@ export function preflightSourceShadow(state: State, entropy?: string) {
       for (const a of s.actions)
         if (
           (a.op === 'spawnRandom' && (a.trial || a.suffering)) ||
-          (a.op === 'message' && a.battleArrow)
+          (a.op === 'message' && (a.battleArrow || a.journeyFear || a.journeyAlarm))
         ) {
           const p = state.physical!;
           if (!(p.version === 3 && p.fronts && p.lastStand))
@@ -189,8 +194,13 @@ export function preflightSourceShadow(state: State, entropy?: string) {
           validatePhysical(p);
           if (a.op === 'message') {
             for (const hero of p.heroes.keys())
-              validatePhysicalProgram(battleArrowProgramFor(state, hero), p.heroes.length);
+              validatePhysicalProgram(
+                battleArrowProgramFor(state, hero, a.journeyFear, a.journeyAlarm),
+                p.heroes.length,
+              );
             delete a.battleArrow;
+            delete a.journeyFear;
+            delete a.journeyAlarm;
           } else {
             validatePhysicalProgram(spawnPhysicalProgram(state, a), p.heroes.length);
             delete a.trial;
@@ -342,7 +352,10 @@ function preflightActivations(state: State) {
     },
   };
   for (const g of livingEnemyGroups(work)) {
-    if (g.logic && !(firstCombatRefreshReady(work, g) || battleLogicGroup(work, g)))
+    if (
+      g.logic &&
+      !(firstCombatRefreshReady(work, g) || battleLogicGroup(work, g) || fifthGroupLogic(work, g))
+    )
       fail(
         'Il seguito e il refresh di questo gruppo non sono ancora disponibili. Nessun effetto dell’Ombra è stato applicato.',
       );
@@ -470,7 +483,8 @@ export function sourceShadowAvailability(state: State) {
     if (
       state.scenario.pack.manifest.threatContinuations ||
       battlePhase(state) ||
-      journeyMain(state)
+      journeyMain(state) ||
+      isFifthJourney(state)
     )
       preflightSourceShadow(state);
     else preflightActivations(state);
@@ -514,7 +528,10 @@ function refreshSourceGroups(state: State) {
   const frame = activeFrame(state);
   for (const g of livingEnemyGroups(state)) {
     invariant(
-      !g.logic || firstCombatRefreshReady(state, g) || battleLogicGroup(state, g),
+      !g.logic ||
+        firstCombatRefreshReady(state, g) ||
+        battleLogicGroup(state, g) ||
+        fifthGroupLogic(state, g),
       'BEFORE_UNEXHAUST richiede il consumer della logica nemica.',
     );
     // Source groups with no logic have no receiver for BEFORE_UNEXHAUST.
@@ -598,7 +615,10 @@ export function advanceSourceShadow(state: State): boolean {
       .sort((a, b) => a.threshold - b.threshold)[0];
     if (!next) {
       if (
-        (sc.pack.manifest.threatContinuations || battlePhase(state) || journeyMain(state)) &&
+        (sc.pack.manifest.threatContinuations ||
+          battlePhase(state) ||
+          journeyMain(state) ||
+          isFifthJourney(state)) &&
         integer(state, sc.pack.manifest.rounds!.bindings.threat) >=
           sc.pack.manifest.rounds!.threat.limit
       ) {
@@ -675,7 +695,12 @@ export function applySourceThreat(state: State, requestId?: string) {
     return true;
   }
   threatBoundary(state, frame.threat.after);
-  if (sc.pack.manifest.threatContinuations || battlePhase(state) || journeyMain(state)) {
+  if (
+    sc.pack.manifest.threatContinuations ||
+    battlePhase(state) ||
+    journeyMain(state) ||
+    isFifthJourney(state)
+  ) {
     invariant(requestId, 'Aumento senza comando fonte.');
     frame.threatRequestId = requestId;
   }

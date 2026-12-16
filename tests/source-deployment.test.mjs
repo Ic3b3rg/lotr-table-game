@@ -108,3 +108,34 @@ test('deployment keeps first-match repeated bonus costs and excludes only the so
         .groups.every((g) => g.bonuses.length === 0),
     );
 });
+
+test('one scripted guardian stays on the search space and spends spare points only on bonuses', () => {
+  const artifact = combat.compileSourceDeployment(deploymentSource());
+  const fixed = { model: 'fixture.assets:10', spaceId: 'example-space-b' };
+  const context = deploymentContext();
+  const result = combat.generateDeployment(artifact, context, fixed);
+  assert.deepEqual(combat.generateDeployment(artifact, context, fixed), result);
+  assert.equal(result.groups.length, 1);
+  const [guard] = result.groups;
+  assert.equal(guard.spaceId, fixed.spaceId);
+  assert.equal(guard.source, fixed.model);
+  assert.equal(guard.figures.length, 1);
+  assert.deepEqual(guard.bonuses, ['fixture.assets:30']);
+  assert.ok(result.draws.every((d) => d.kind === 'bonus'));
+  assert.equal(
+    combat.generateDeployment(artifact, deploymentContext({ points: 4 }), fixed).groups.length,
+    0,
+  );
+  assert.equal(
+    combat.generateDeployment(
+      artifact,
+      deploymentContext({ reserved: [{ source: fixed.model, count: 6 }] }),
+      fixed,
+    ).groups.length,
+    0,
+  );
+  assert.equal(
+    combat.generateDeployment(artifact, context, { ...fixed, spaceId: 'unknown' }).groups.length,
+    0,
+  );
+});

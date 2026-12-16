@@ -269,8 +269,12 @@ export function battleArrowText(
 ) {
   const p = state.physical!;
   const child = p.runs.find((r) => r.id === runId)?.program.children[0];
+  invariant(child, 'Manca la prova della soglia.');
   invariant(
-    child?.kind === 'group-suffer' && child.heroes.length === 1,
+    action.journeyAlarm
+      ? child?.kind === 'test'
+      : child?.kind === 'group-suffer' &&
+          (action.journeyFear ? child.heroes.includes(child.hero) : child.heroes.length === 1),
     'Bersaglio della soglia assente.',
   );
   const heroId = p.heroes[child.hero]!.heroId;
@@ -290,8 +294,10 @@ export function physicalRequestData(
   const cap = state.scenario!.pack.manifest.battleStartup;
   const guest =
     action.op === 'choice' &&
-    cap?.version === 'source-camp-departure-A4-v1' &&
-    cap.story.guests.some((g) => g.handler === instance.definition);
+    ((cap?.version === 'source-camp-departure-A4-v1' &&
+      cap.story.guests.some((g) => g.handler === instance.definition)) ||
+      (state.scenario!.pack.identity.adventureId === 5 &&
+        state.scenario!.pack.manifest.playablePrefabs?.includes(instance.prefab!)));
   const actor = guest
     ? state.scenario!.play?.attempts.find((a) => a.id === state.scenario!.play?.active)
     : main?.actor;
@@ -320,6 +326,8 @@ export function physicalRequestData(
       (action.op === 'message' &&
         (action.consequence ||
           action.battleArrow ||
+          action.journeyFear ||
+          action.journeyAlarm ||
           action.battleSuffering ||
           action.inspiration ||
           action.recovery ||
@@ -342,7 +350,8 @@ export function physicalRequestData(
               text: 'Titolo assegnato: completa l’istruzione qui sotto.',
             },
           ]
-        : action.op === 'message' && action.battleArrow
+        : action.op === 'message' &&
+            (action.battleArrow || action.journeyFear || action.journeyAlarm)
           ? battleArrowText(state, active.runId, action)
           : action.text,
     heroId: active.actorHeroId,

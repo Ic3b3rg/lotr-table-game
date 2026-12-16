@@ -22,6 +22,8 @@ export function boundDepartureInput(value: unknown): void {
     value && typeof value === 'object' ? Object.getOwnPropertyDescriptor(value, key) : undefined;
   const version = descriptor('version')?.value;
   const journey =
+    version === 'source-camp-departure-A5-v1' ||
+    (version === 'source-camp-departure-A4-v1' && descriptor('fifth')?.value !== undefined) ||
     version === 'source-camp-departure-A3-v1' ||
     version === 'source-camp-departure-A3-v2' ||
     (version === 'source-camp-departure-v1' && descriptor('continuation')?.value !== undefined);

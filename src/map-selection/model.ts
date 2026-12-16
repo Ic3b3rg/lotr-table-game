@@ -34,7 +34,7 @@ const TileSchema = z.strictObject({
 const reserved = z.strictObject({ isStandard: z.boolean(), modelSource: source });
 const PackSchema = z.strictObject({
   formatVersion: z.literal(1),
-  algorithm: z.enum(['source-selection-v1', 'source-selection-A3-v1']),
+  algorithm: z.enum(['source-selection-v1', 'source-selection-A3-v1', 'source-selection-A5-v1']),
   provenance: z.strictObject({
     sourceVersion: z.string().min(1).max(200),
     files: z
@@ -186,8 +186,11 @@ export function parseSelectionInput(value: unknown): SelectionInput {
   const ordered = (values: { index: number }[], label: string) => {
     if (values.some((v, i) => v.index !== i)) fail(`${label}: indice originale non contiguo.`);
   };
-  const a3 = p.algorithm === 'source-selection-A3-v1';
-  if (p.sections.length !== (a3 ? 7 : 4) || (a3 && p.context.adventureId !== 3))
+  const sevenSections = p.algorithm !== 'source-selection-v1';
+  if (
+    p.sections.length !== (sevenSections ? 7 : 4) ||
+    (sevenSections && p.context.adventureId !== (p.algorithm === 'source-selection-A5-v1' ? 5 : 3))
+  )
     fail('Formato e numero di sezioni non corrispondenti.');
   if (p.requiredConnections.some((pair) => pair.some((id) => id >= p.sections.length)))
     fail('Connessione fuori dal numero di sezioni della fonte.');

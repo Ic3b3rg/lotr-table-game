@@ -1,3 +1,8 @@
+import { step } from './scenario-step';
+import { FifthDepartureSchema } from '../shared/camp-departure';
+import { validateCampCapability } from './camp-capability';
+import { validateCampItemsCapability } from './camp-items-capability';
+import { validateCampPreparationCapability } from './camp-preparation-capability';
 import type { BattleDeparture } from '../shared/camp-departure';
 import {
   ScenarioDefinitionSchema,
@@ -30,18 +35,6 @@ const increase = (value: number): Step => ({
   value: literal(value),
 });
 const disable = (name: string): Step => ({ op: 'set', target: local(name), value: false });
-
-function step(index: number, actions: Step[], next: number | Record<string, number> = {}) {
-  return {
-    index,
-    transitions: typeof next === 'number' ? { FINISHED: next } : next,
-    actions: actions.map((a, n) => ({
-      ...a,
-      index: n,
-      origin: { load: 'hash-match-positional', type: a.op, parameterHash: digest(a) },
-    })),
-  };
-}
 
 // Each answer is selected by the same secret draw. Asking costs one action even on failure.
 const witnesses = [
@@ -466,7 +459,7 @@ export function innPack(cap: Inn, base: ScenarioPack, archived: Scenario, heroes
       capabilities: ['investigation'],
     });
   }
-  return ScenarioPackSchema.parse({
+  const pack = ScenarioPackSchema.parse({
     ...base,
     globals: [
       { name: story.won, type: 'bool', value: false },
@@ -517,6 +510,60 @@ export function innPack(cap: Inn, base: ScenarioPack, archived: Scenario, heroes
       },
     },
   });
+  if (cap.carryCamp) {
+    // Reuse the company's verified catalogs. Only their link to the current
+    // conclusion changes. Earlier saves must rebuild the exact old pack.
+    const { campSkills, campItems, campPreparation } = archived.pack.manifest;
+    invariant(
+      campSkills &&
+        campItems &&
+        campPreparation &&
+        digest(campPreparation) === cap.preparationHash &&
+        campPreparation.catalogFingerprint === cap.catalogHash,
+      'Mancano i materiali del campo precedente.',
+    );
+    const failureFingerprint = digest(pack.manifest.failure);
+    pack.manifest.campSkills = { ...campSkills, failureFingerprint };
+    pack.manifest.campItems = { ...campItems, failureFingerprint };
+    pack.manifest.campPreparation = {
+      ...campPreparation,
+      skillsFingerprint: digest(pack.manifest.campSkills),
+      itemsFingerprint: digest(pack.manifest.campItems),
+    };
+    if (cap.fifth) {
+      const {
+        catalogHash,
+        ownedProductIds,
+        deckCatalog,
+        campaignSkills,
+        fronts,
+        frontsFingerprint,
+        windows,
+        quantities,
+        fifth,
+      } = cap;
+      pack.manifest.campDeparture = FifthDepartureSchema.parse({
+        version: 'source-camp-departure-A5-v1',
+        catalogHash,
+        ownedProductIds,
+        deckCatalog,
+        campaignSkills,
+        fronts,
+        frontsFingerprint,
+        windows,
+        quantities,
+        fifth,
+        evidenceHash: fifth.evidenceHash,
+        preparationHash: digest(pack.manifest.campPreparation),
+        target: { id: 5, model: next.source, principal: fifth.principal, name: next.name },
+        heroIds: archived.journeyStartup!.campaign.ownership.heroes.map((h) => h.heroId),
+      });
+    }
+    validateCampCapability(pack);
+    validateCampItemsCapability(pack);
+    validateCampPreparationCapability(pack);
+  }
+  return pack;
 }
 
 export function seatGuests(sc: Scenario, cap: Inn, fires = false) {

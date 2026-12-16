@@ -20,19 +20,10 @@ const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 export function compileCombatClosure(raw: unknown) {
   bounded(raw);
   const source = CombatClosureSourceSchema.parse(raw);
+  const fifth = source.format === 'combat-closure-A5-v1';
   check(
-    source.format === 'combat-closure-A3-v1' ||
-      source.format === 'combat-closure-A3-main-v1' ||
-      source.definitions.length <= 100,
-    'Inventario abilità ampliato fuori dal formato prospettico.',
-  );
-  check(
-    source.format !== 'combat-closure-A3-v1' || (!source.shadow && !source.scriptedGroups),
-    'Formato provocazione viaggio3 con consumer successivi.',
-  );
-  check(
-    source.scriptedGroups === undefined || source.shadow?.version === 'source-battle-shadow-v1',
-    'Ricette fuori dalla fonte battaglia.',
+    !source.scriptedGroups || fifth || source.shadow?.version === 'source-battle-shadow-v1',
+    'Gruppi fissi senza istruzioni dello scenario.',
   );
   check(
     source.shadow?.version === 'source-battle-shadow-v1' ||
@@ -129,8 +120,14 @@ export function compileCombatClosure(raw: unknown) {
   const models = source.models.map((ref) => {
     const d = asset(ref, 'EnemyModel').data;
     const maximum = integer(d.MaxUnitCount, 'Massimo gruppo', 1, 3);
-    const instructions = list(d.Activations).map((p, order) => {
-      const refI = pointer(ref, p);
+    const ordinary = list(d.Activations).map((p) => pointer(ref, p));
+    const special = list(d.SpecialActivations ?? []).map((p) => pointer(ref, p));
+    special.forEach((s) => asset(s, 'EnemyActivationModel'));
+    const extra = fifth
+      ? special.filter((id) => source.shadow?.instructions.some((i) => i.source === id))
+      : [];
+    const instructions = [...ordinary, ...extra].map((refI, order) => {
+      const override = order >= ordinary.length;
       instructionRefs.push(refI);
       const i = asset(refI, 'EnemyActivationModel').data;
       const minimum = integer(i.MinGroupSize, 'Minimo istruzione', 1, 3);
@@ -176,11 +173,13 @@ export function compileCombatClosure(raw: unknown) {
         : null;
       if (activation)
         check(
-          !activation.interrupted.value.includes('{0}'),
+          !activation.interrupted.value.includes('{0}') ||
+            (override && i.KeyActivation === i.KeyInterruptActivation && activation.movement === 0),
           'Ripresa con nuovo bersaglio casuale non supportata.',
         );
       return {
         source: refI,
+        ...(override ? { override: true as const } : {}),
         order,
         minimum,
         maximum: max,
@@ -192,7 +191,7 @@ export function compileCombatClosure(raw: unknown) {
         ...(activation ? { activation } : {}),
       };
     });
-    check(instructions.length > 0, 'Pool vuoto.');
+    check(ordinary.length > 0, 'Pool vuoto.');
     unique(
       instructions.map((i) => i.source),
       'Istruzione modello',
@@ -202,8 +201,6 @@ export function compileCombatClosure(raw: unknown) {
       asset(b, 'EnemyBonusModel');
       if (!bonusRefs.includes(b)) bonusRefs.push(b);
     }
-    const special = list(d.SpecialActivations ?? []).map((p) => pointer(ref, p));
-    special.forEach((s) => asset(s, 'EnemyActivationModel'));
     return {
       source: ref,
       maximum,
@@ -218,7 +215,8 @@ export function compileCombatClosure(raw: unknown) {
       digest(source.shadow.instructions.map((i) => i.source).sort()) ===
         digest(
           (source.shadow.version === 'source-battle-shadow-v1' ||
-          source.format === 'combat-closure-A3-main-v1'
+          source.format === 'combat-closure-A3-main-v1' ||
+          fifth
             ? [...new Set(instructionRefs)]
             : [...instructionRefs]
           ).sort(),
@@ -226,17 +224,30 @@ export function compileCombatClosure(raw: unknown) {
       'Closure attivazioni incompleta o estranea.',
     );
   for (const recipe of source.scriptedGroups ?? []) {
-    check(
-      source.shadow?.version === 'source-battle-shadow-v1',
-      'Ricetta fuori dalla fonte battaglia.',
-    );
+    if (fifth) {
+      const model = asset(recipe.model, 'EnemyModel').data;
+      const stats = recipe.baseStats[0]!;
+      check(
+        !recipe.sourceGroup &&
+          recipe.baseStats.length === 1 &&
+          recipe.bonuses.length === 2 &&
+          stats.health === model.Health &&
+          stats.armor === model.Armor &&
+          stats.sorcery === model.Sorcery,
+        'Il capitano deve usare una figura del modello e i due bonus fissati.',
+      );
+    }
     check(
       models.some((m) => m.source === recipe.model),
       'Modello della ricetta assente.',
     );
     unique(recipe.bonuses, 'Bonus ricetta');
     for (const ref of recipe.bonuses) {
-      asset(ref, 'EnemyBonusModel');
+      const bonus = asset(ref, 'EnemyBonusModel').data;
+      if (fifth) {
+        check(!object(bonus.UnsupportedLanguage).Italian, 'Bonus del capitano non disponibile.');
+        for (const key of ['Health', 'Armor', 'Sorcery']) integer(bonus[key], key, 0, 1000);
+      }
       if (!bonusRefs.includes(ref)) bonusRefs.push(ref);
     }
   }

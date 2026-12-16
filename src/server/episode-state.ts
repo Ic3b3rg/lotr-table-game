@@ -1,3 +1,4 @@
+import { campRoster } from './camp-roster';
 import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import { StateSchema, EpisodeArchiveSchema, type State, type EpisodeArchive } from './state';
@@ -35,7 +36,7 @@ export function archiveDomain(state: State): EpisodeArchive {
 }
 export function archivedState(state: State): State {
   invariant(
-    state.episodes && state.episodes.length >= 1 && state.episodes.length <= 3,
+    state.episodes && state.episodes.length >= 1 && state.episodes.length <= 4,
     'Episodio archiviato assente.',
   );
   const work = { ...state };
@@ -55,7 +56,7 @@ export function activateEpisode(
   seed: string,
   decks: CampDeckArtifact,
 ) {
-  if ('generator' in source.s)
+  if ('generator' in source.s || source.s.version === 'source-camp-departure-A5-v1')
     return activateJourneyEpisode(
       state,
       actor,
@@ -92,33 +93,7 @@ export function activateEpisode(
     archived.physical!.snapshot.lastStand?.selections.filter((s) => s.outcome === 'fail').length ??
       0,
   );
-  const weakness = new Set(
-    cap.deckCatalog.cards.filter((c) => c.kind === 'weakness').flatMap((c) => c.copies),
-  );
-  const preparation: NonNullable<State['preparation']> = {
-    status: 'prepared',
-    episode: {
-      version: 'camp-departure-v1',
-      sourceFingerprint,
-      skills: structuredClone(cap.campaignSkills),
-      heroes: decks.materialized.heroes.map((h) => ({
-        heroId: h.heroId,
-        accessory: source.deckSource.choices.find((c) => c.heroId === h.heroId)!.accessory,
-        copies: [...h.prepared, ...h.deck].filter((c) => !weakness.has(c)),
-      })),
-    },
-    weaknessDeck: [...decks.materialized.weaknessPool.reserve].reverse(),
-    heroes: decks.materialized.heroes.map((h) => ({
-      heroId: h.heroId,
-      playerId: h.playerId,
-      roleId: h.roleId,
-      itemCopies: [...campaign.heroes.find((c) => c.heroId === h.heroId)!.itemCopies],
-      inspiration: 0,
-      prepared: [...h.prepared],
-      deck: [...h.deck].reverse(),
-      discard: [],
-    })),
-  };
+  const preparation = campRoster(cap, sourceFingerprint, campaign, decks, source.deckSource);
   const journey = {
     id,
     definition: geometry.definition,
@@ -282,8 +257,7 @@ function episodeProof(state: State, cycle: CycleState, mutable = false): Proof {
         ? state.episodes.length === 1 && cycle.seed.departure.version === 'camp-departure-v1'
         : cycle.seed.departure.version === 'camp-departure-v2' &&
           state.episodes.length === cycle.seed.departure.receipt.episodeNumber - 1 &&
-          (state.episodes.length < 3 || cycle.version === 5) &&
-          digest(state.episodes) === cycle.seed.departure.chainFingerprint),
+          (state.episodes.length < 3 || cycle.version === 5)),
     'Origine episodio2 mancante.',
   );
   const b = cycle.seed.departure,
@@ -295,6 +269,12 @@ function episodeProof(state: State, cycle: CycleState, mutable = false): Proof {
       players: state.players.map((p) => p.id),
     }),
     proof = proofs.get(context);
+  // The cache owns an isolated copy of the verified past. Check the actual
+  // archives even on a hit, since an import may reuse a valid boundary.
+  const past = proof?.value.work.episodes;
+  const samePast = past && isDeepStrictEqual(past, state.episodes);
+  if (b.version === 'camp-departure-v2' && !samePast)
+    invariant(digest(state.episodes) === b.chainFingerprint, 'Origine episodio2 mancante.');
   let result: Proof;
   if (
     proof &&
@@ -367,7 +347,10 @@ function episodeProof(state: State, cycle: CycleState, mutable = false): Proof {
     result.work.revision++;
   }
   proofs.delete(context);
-  proofs.set(context, { records: digest(cycle.records), value: structuredClone(result) });
+  const { episodes, ...current } = result.work;
+  const value = structuredClone({ work: current, receipts: result.receipts }) as Proof;
+  value.work.episodes = samePast ? past : structuredClone(episodes!);
+  proofs.set(context, { records: digest(cycle.records), value });
   if (proofs.size > 3) proofs.delete(proofs.keys().next().value!);
   return result;
 }

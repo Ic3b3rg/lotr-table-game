@@ -1,4 +1,10 @@
-import { ProjectionSchema, type Projection, type GenerationContext } from '../shared/generated-map';
+import {
+  FIFTH_CLOCK_STEP_MS,
+  ProjectionSchema,
+  type Projection,
+  type GenerationContext,
+  type AttemptRecord,
+} from '../shared/generated-map';
 import { SourceRandom } from '../map-generation/primitives';
 import { rotate, canMatch, isConnection } from '../map-geometry/geometry';
 import {
@@ -39,14 +45,26 @@ function validateRngSequence(
     invariant(same(replay.snapshot(), state), 'RNG non coerente con seed e ordinale.');
   }
 }
+// A5 uses a progressing clock. Only elapsed placement time, never an
+// operation or trace limit, can advance its seed in addition to source errors.
+export function retryableAttempt(chapter: number, a: AttemptRecord) {
+  return (
+    (a.status === 'source-failure' && a.sourceErrorCode !== null) ||
+    (chapter === 5 &&
+      a.status === 'administrative-stop' &&
+      ['intra-section', 'inter-section'].includes(a.stage) &&
+      a.reason === 'clock-budget' &&
+      a.sourceErrorCode === null)
+  );
+}
 export function validateContext(c: GenerationContext) {
   invariant(
-    c.policy === 'camp-A3-v1' ||
+    c.adventureId !== 1 ||
       (!c.usedEncounterIds.length && !c.usedGroupIds.length && !c.unlockedChainIds.length),
     'La storia iniziale di una nuova A1 deve essere vuota.',
   );
   invariant(
-    (c.policy === 'camp-A3-v1') === (c.adventureId === 3),
+    c.policy === (c.adventureId === 1 ? 'new-base-A1-v1' : `camp-A${c.adventureId}-v1`),
     'Identità del contesto non corrispondente.',
   );
   invariant(
@@ -109,7 +127,7 @@ function validateGeometry(p: Projection) {
   visit(p.selectedModels);
   visit(p.chosenGroup);
   visit(p.geometrySettings);
-  const ids = Array.from({ length: p.context.adventureId === 3 ? 7 : 4 }, (_, i) => i);
+  const ids = Array.from({ length: p.context.adventureId !== 1 ? 7 : 4 }, (_, i) => i);
   invariant(
     same(
       p.sections.map((s) => s.id),
@@ -569,15 +587,17 @@ export function validateProjection(raw: unknown): Projection {
     digest(data) === fingerprint && digest(p.context) === p.contextFingerprint,
     'Fingerprint incoerente.',
   );
-  const a3 = p.context.adventureId === 3;
+  const id = p.context.adventureId;
   invariant(
-    (p.algorithm === 'frozen-A3-v1') === a3 && (p.validationVersion === 'A3-semantic-v1') === a3,
+    p.policy.stepMilliseconds === (id === 5 ? FIFTH_CLOCK_STEP_MS : 0) &&
+      p.algorithm === `frozen-A${id}-v1` &&
+      p.validationVersion === `A${id}-semantic-v1`,
     'Formato della proiezione non corrispondente.',
   );
   invariant(
     same(
       p.continuation.pending,
-      a3
+      id !== 1
         ? [
             'selected-prefab-closure',
             'scout-3-each-hero',
@@ -612,10 +632,7 @@ export function validateProjection(raw: unknown): Projection {
   validateRngSequence(p.successfulSeed, [p.rng.geometry, p.rng.final], maxSamples);
   p.attempts.forEach((a, i) =>
     invariant(
-      a.index === i &&
-        a.seed === ((p.requestedSeed + i) | 0) &&
-        a.status === 'source-failure' &&
-        a.sourceErrorCode !== null,
+      a.index === i && a.seed === ((p.requestedSeed + i) | 0) && retryableAttempt(id, a),
       'Retry incoerenti.',
     ),
   );

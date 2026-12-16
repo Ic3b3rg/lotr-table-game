@@ -39,8 +39,9 @@ export function createEncounterInspection(
     confirming = false;
   const node = () => session?.scenario?.instances.find((i) => i.id === selected);
   const confirmation = (i: ScenarioInstance) =>
-    session!.scenario!.mainMission?.entries.find((e) => e.instanceId === i.id)?.action ??
-    encounterEntry(session!.scenario!.pack, i, session!.scenario!.globals)?.action;
+    (session!.scenario!.mainMission ?? session!.scenario!.patrol)?.entries.find(
+      (e) => e.instanceId === i.id,
+    )?.action ?? encounterEntry(session!.scenario!.pack, i, session!.scenario!.globals)?.action;
   function controls() {
     const sc = session?.scenario,
       i = node();
@@ -71,7 +72,10 @@ export function createEncounterInspection(
       (inn || sc.pack.manifest.scope === 'original-encounter-v1') &&
       playableScenarioPrefab(sc.pack, i.prefab!) &&
       !!a;
+    const needsScepter =
+      sc.patrol && m.encounterId === 100806 && !sc.patrol.holders.includes(hero?.heroId ?? '');
     const allowed =
+      !needsScepter &&
       supported &&
       sc.phase === 'action' &&
       !!hero &&
@@ -97,7 +101,7 @@ export function createEncounterInspection(
     delete commit.dataset.encounterChoice;
     body.replaceChildren(sourceText(a?.text ?? m.inspection));
     if (
-      (inn || sc.mainMission || sc.pack.manifest.firstCombat?.prefab === i.prefab) &&
+      (inn || sc.mainMission || sc.patrol || sc.pack.manifest.firstCombat?.prefab === i.prefab) &&
       a?.op === 'choice'
     ) {
       const options = encounterOptions(a, i, sc.globals).filter((o) => o.cost === 'interact');
@@ -127,8 +131,9 @@ export function createEncounterInspection(
       }
     }
     const remaining = session!.journey?.travel?.remaining ?? 0;
-    info.textContent =
-      inn && !a && m.nodeType === 'search' && sc.globals.innFriendly === false
+    info.textContent = needsScepter
+      ? 'Per esaminare il riflesso deve agire un eroe che custodisce uno scettro. Potete chiudere senza spendere azioni.'
+      : inn && !a && m.nodeType === 'search' && sc.globals.innFriendly === false
         ? 'Parlate con la locandiera prima di consultare i libri. Chiudere qui non costa azioni.'
         : sc.mainMission && m.capabilities.includes('journey-main-information')
           ? 'Leggere e chiudere è gratuito. Tornate quando avete ciò che serve per proseguire.'

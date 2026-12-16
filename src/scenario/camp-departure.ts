@@ -6,6 +6,7 @@ import type { State } from '../server/state';
 import type { CampDeckSource } from '../camp-decks/model';
 import {
   BattleDepartureSchema,
+  FifthDepartureSchema,
   CampDepartureInputSchema,
   type CampDepartureOffer,
   type CampDepartureInput,
@@ -51,6 +52,22 @@ function compileDepartureSource(raw: unknown) {
     (raw.version === 'source-camp-departure-A3-v1' || raw.version === 'source-camp-departure-A3-v2')
   )
     return validateJourneyDepartureSource(raw);
+  if (
+    raw &&
+    typeof raw === 'object' &&
+    'version' in raw &&
+    raw.version === 'source-camp-departure-A5-v1'
+  ) {
+    const s = FifthDepartureSchema.parse(raw);
+    invariant(
+      s.target.model === s.fifth.deployment.adventure &&
+        s.fifth.principal === s.target.principal &&
+        s.fifth.evidenceHash === s.evidenceHash &&
+        s.fifth.combat.format === 'combat-closure-A5-v1',
+      'Fonti del quinto viaggio incoerenti.',
+    );
+    return { s, fronts: FrontArtifactSchema.parse(s.fronts), board: null };
+  }
   const s = BattleDepartureSchema.parse(raw);
   if (s.continuation !== undefined) {
     const next = validateJourneyDepartureSource(s.continuation).s;
@@ -63,6 +80,13 @@ function compileDepartureSource(raw: unknown) {
   const layout = board.compiled.layouts.find((l) => l.id === board.compiled.selectedAlternative)!;
   if (s.version === 'source-camp-departure-A4-v1') {
     validateFourthOpening(s, board);
+    invariant(
+      !s.fifth ||
+        (s.carryCamp &&
+          s.fifth.deployment.adventure === s.story.next.source &&
+          s.fifth.combat.format === 'combat-closure-A5-v1'),
+      'Collegamento al quinto viaggio non valido.',
+    );
   } else {
     invariant(
       layout.cells.length === 10 &&
@@ -354,18 +378,25 @@ function preflight(state: State, raw: unknown) {
     { s, fronts } = source,
     sc = state.scenario!;
   invariant(
-    s.version === 'source-camp-departure-A4-v1'
-      ? state.episodes?.length === 2 &&
+    s.version === 'source-camp-departure-A5-v1'
+      ? state.episodes?.length === 3 &&
+          state.physical?.cycle?.version === 5 &&
+          sc.pack.identity.adventureId === 4 &&
+          sc.pack.manifest.battleStartup?.version === 'source-camp-departure-A4-v1' &&
+          digest(sc.pack.manifest.battleStartup.fifth) === digest(s.fifth) &&
+          digest(state.preparation!.heroes.map((h) => h.heroId)) === digest(s.heroIds)
+      : s.version === 'source-camp-departure-A4-v1'
+        ? state.episodes?.length === 2 &&
           state.physical?.cycle?.version === 5 &&
           !!sc.journeyMain &&
           sc.pack.identity.adventureId === 3 &&
           sc.globals[sc.pack.manifest.journeyMain!.bindings.won] === (c.outcome === 'victory')
-      : s.version === 'source-camp-departure-A3-v1' || s.version === 'source-camp-departure-A3-v2'
-        ? state.episodes?.length === 1 &&
-          state.physical?.cycle?.version === (s.version === 'source-camp-departure-A3-v2' ? 5 : 4)
-        : !state.episodes &&
-          (state.physical?.cycle?.version === 2 ||
-            (state.schemaVersion === 37 && state.physical?.cycle?.version === 5)),
+        : s.version === 'source-camp-departure-A3-v1' || s.version === 'source-camp-departure-A3-v2'
+          ? state.episodes?.length === 1 &&
+            state.physical?.cycle?.version === (s.version === 'source-camp-departure-A3-v2' ? 5 : 4)
+          : !state.episodes &&
+            (state.physical?.cycle?.version === 2 ||
+              (state.schemaVersion === 37 && state.physical?.cycle?.version === 5)),
     'Partenza fuori dalla catena prospettica verificata.',
   );
   if (state.episodes) validateEpisodeState(state);
@@ -397,7 +428,7 @@ function preflight(state: State, raw: unknown) {
       'Il messaggio EN dopo sconfitta richiede un proprietario per eroe; contesto multihero non attestato.',
     );
   validateFrontArtifact(state.physical!.raw, fronts, state.content!, s.campaignSkills);
-  const journeySource = 'generator' in s ? s : s.continuation;
+  const journeySource = 'generator' in s ? s : 'continuation' in s ? s.continuation : undefined;
   if (journeySource !== undefined) {
     const journey = validateJourneyDepartureSource(journeySource);
     if (journey.s.version === 'source-camp-departure-A3-v2') {
@@ -415,7 +446,8 @@ function preflight(state: State, raw: unknown) {
     const checked = validateJourneyDepartureSource(s),
       cap = checked.startup.pack.manifest.journeyStartup!;
     invariant(
-      digest(s.heroIds) === digest(state.preparation!.heroes.map((h) => h.heroId)) &&
+      cap.version === 'source-journey-startup-A3-v1' &&
+        digest(s.heroIds) === digest(state.preparation!.heroes.map((h) => h.heroId)) &&
         typeof sc.battle?.campaign.globals[cap.previousOutcomeBinding] === 'boolean',
       'Compagnia o esito precedente senza binding fonte prima della partenza.',
     );

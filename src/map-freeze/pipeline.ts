@@ -1,3 +1,4 @@
+import { retryableAttempt } from './validate';
 import { assembleMap } from '../map-assembly/assembly';
 import { placeMapEncounters } from '../map-encounters/encounters';
 import { parseEncounterInput } from '../map-encounters/model';
@@ -98,6 +99,6 @@ export function runGenerationAttempt(pack: GeneratorPack, context: GenerationCon
     record,
     incoming,
     history,
-    retry: encounters.status === 'source-failure' && failure.sourceErrorCode !== null,
+    retry: retryableAttempt(context.adventureId, record),
   };
 }

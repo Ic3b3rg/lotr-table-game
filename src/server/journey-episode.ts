@@ -1,3 +1,8 @@
+import { parseGeneratorPack } from '../map-freeze/pack';
+import { bindFifthJourney } from '../scenario/fifth-startup';
+import type { FifthDeparture } from '../shared/camp-departure';
+import { campRoster } from './camp-roster';
+import { generateCampJourney } from './camp-journey-map';
 import type { State } from './state';
 import type { CampDepartureInput, JourneyDepartureCapability } from '../shared/camp-departure';
 import { EpisodeBoundarySchema } from '../shared/camp-departure';
@@ -8,127 +13,61 @@ import {
   validateJourneyDepartureSource,
   bindJourneyStartup,
 } from '../scenario/journey-startup-source';
-import { deriveContext } from '../map-freeze/pack';
-import { runGenerationAttempt } from '../map-freeze/pipeline';
-import type { Projection, AttemptRecord } from '../shared/generated-map';
 import { projectionToJourney } from '../scenario/geometry';
 import { beginScenario } from '../scenario/runtime';
-import { SourceRandom } from '../map-generation/primitives';
 import { digest } from '../map-freeze/hash';
 import { invariant } from '../map-freeze/validate';
 import { cycleUUID } from '../physical-resolution/cycle-request';
 import { newRound } from './rounds';
-import { ApiError } from './errors';
 import { initialCombat } from '../combat/controller';
 
-/** The third origin uses the existing generator, scenario executor and physical ledger. */
+/** All journeys after a battle use the same archive, draw order and physical ledger. */
 export function activateJourneyEpisode(
   state: State,
   actor: { playerId: string; requestId: string; pendingId: string; sourceFingerprint: string },
   input: CampDepartureInput,
-  cap: JourneyDepartureCapability,
+  cap: JourneyDepartureCapability | FifthDeparture,
   fronts: FrontArtifact,
   entropy: string,
   decks: CampDeckArtifact,
   deckSource: CampDeckArtifact['source'],
 ) {
+  const chapter = cap.target.id,
+    modern = cap.version !== 'source-camp-departure-A3-v1';
   invariant(
-    state.schemaVersion === (cap.version === 'source-camp-departure-A3-v2' ? 37 : 36) &&
-      state.episodes?.length === 1 &&
-      state.physical?.cycle?.version === (cap.version === 'source-camp-departure-A3-v2' ? 5 : 4),
-    'Viaggio3 senza i due prefissi prospettici.',
+    state.schemaVersion === (modern ? 37 : 36) &&
+      state.episodes?.length === chapter - 2 &&
+      state.physical?.cycle?.version === (modern ? 5 : 4),
+    'La cronologia non corrisponde al viaggio.',
   );
-  const checked = validateJourneyDepartureSource(cap),
+  const generator =
+      cap.version === 'source-camp-departure-A5-v1'
+        ? parseGeneratorPack(cap.fifth.generator)
+        : validateJourneyDepartureSource(cap).generator,
     archived = archiveDomain(state),
     campaign = archived.scenario!.conclusion!.campaign!,
-    weakness = new Set(
-      cap.deckCatalog.cards.filter((c) => c.kind === 'weakness').flatMap((c) => c.copies),
-    ),
     sourceFingerprint = digest(cap),
     archiveFingerprint = digest(archived),
     archives = [...structuredClone(state.episodes), archived],
     chainFingerprint = digest(archives),
-    id = cycleUUID({ kind: 'episode3', chainFingerprint, sourceFingerprint, entropy });
-  const preparation: NonNullable<State['preparation']> = {
-    status: 'prepared',
-    episode: {
-      version: 'camp-departure-v1',
-      sourceFingerprint,
-      skills: structuredClone(cap.campaignSkills),
-      heroes: decks.materialized.heroes.map((h) => ({
-        heroId: h.heroId,
-        accessory: deckSource.choices.find((c) => c.heroId === h.heroId)!.accessory,
-        copies: [...h.prepared, ...h.deck].filter((c) => !weakness.has(c)),
-      })),
+    id = cycleUUID({ kind: `episode${chapter}`, chainFingerprint, sourceFingerprint, entropy });
+  const preparation = campRoster(cap, sourceFingerprint, campaign, decks, deckSource);
+  const originPreparation = structuredClone(preparation);
+  const { projection, startSpaceId, startSpaceIndex, seed, maximum } = generateCampJourney(
+    generator,
+    {
+      content: state.content,
+      preparation,
+      episodes: state.episodes,
+      groupItemCatalogIds: (campaign.inventory ?? []).map((i) => i.cardId),
     },
-    weaknessDeck: [...decks.materialized.weaknessPool.reserve].reverse(),
-    heroes: decks.materialized.heroes.map((h) => ({
-      heroId: h.heroId,
-      playerId: h.playerId,
-      roleId: h.roleId,
-      itemCopies: [...campaign.heroes.find((c) => c.heroId === h.heroId)!.itemCopies],
-      inspiration: 0,
-      prepared: [...h.prepared],
-      deck: [...h.deck].reverse(),
-      discard: [],
-    })),
-  };
-  const originPreparation = structuredClone(preparation),
-    generator = checked.generator;
-  const context = deriveContext(generator, {
-    content: state.content,
-    preparation,
-    groupItemCatalogIds: (campaign.inventory ?? []).map((i) => i.cardId),
-  });
-  const oldMap = state.episodes[0]!.mapGeneration;
-  invariant(oldMap?.status === 'frozen', 'Storia generata A1 assente.');
-  Object.assign(context, structuredClone(oldMap.projection.history));
-  const requestedSeed = Buffer.from(
-    digest({ stream: 'journey3-map-v1', entropy }),
-    'hex',
-  ).readInt32LE(0);
-  let incoming = generator.template.selection.incoming;
-  const attempts: AttemptRecord[] = [];
-  let projection: Projection | undefined;
-  for (let attempt = 0; attempt < 64; attempt++) {
-    const result = runGenerationAttempt(generator, context, {
-      requestedSeed,
-      seed: (requestedSeed + attempt) | 0,
-      attempt,
-      incoming,
-      attempts,
-    });
-    if (result.status === 'frozen') {
-      projection = result.projection;
-      break;
-    }
-    if (!result.retry)
-      throw new ApiError(
-        409,
-        'ADVENTURE3_GENERATION_GATED',
-        'La ricetta di viaggio si è fermata al proprio limite. Nessuna partenza o carta è stata applicata.',
-      );
-    incoming = result.incoming;
-    attempts.push(result.record);
-  }
-  if (!projection)
-    throw new ApiError(
-      409,
-      'ADVENTURE3_GENERATION_GATED',
-      'La generazione ha raggiunto il limite di tentativi. La Compagnia resta al campo.',
-    );
-  const parsed = bindJourneyStartup(cap, projection),
-    start = projection.sections[0]!.tiles[0]!,
-    spaces = projection.spaces
-      .filter((s) => s.tileSource === start.source)
-      .sort((a, b) => a.index - b.index),
-    seed = Buffer.from(
-      digest({ stream: 'journey3-unity-range-port-v1', entropy }),
-      'hex',
-    ).readInt32LE(0),
-    random = new SourceRandom(seed),
-    startSpaceIndex = random.nextInt(0, spaces.length),
-    geometry = projectionToJourney(projection, spaces[startSpaceIndex]!.id, cap.target.name),
+    entropy,
+  );
+  const parsed =
+      cap.version === 'source-camp-departure-A5-v1'
+        ? bindFifthJourney(state, cap, projection, entropy)
+        : bindJourneyStartup(cap, projection),
+    geometry = projectionToJourney(projection, startSpaceId, cap.target.name),
     journey = {
       id,
       definition: geometry.definition,
@@ -173,13 +112,14 @@ export function activateJourneyEpisode(
     },
     {
       id,
+      ...('opening' in parsed ? { opening: parsed.opening } : {}),
       physical: {
-        entropy: digest({ stream: 'episode3-physical-v1', entropy }),
+        entropy: digest({ stream: `episode${chapter}-physical-v1`, entropy }),
         campaignSkills: structuredClone(cap.campaignSkills),
         episode: { version: 'camp-departure-v1', titles },
       },
       state: {
-        version: 'source-journey-startup-A3-v1',
+        version: chapter === 5 ? 'source-journey-startup-A5-v1' : 'source-journey-startup-A3-v1',
         sourceFingerprint,
         stage: 'initial',
         runId: null,
@@ -187,7 +127,7 @@ export function activateJourneyEpisode(
         startSpaceDraw: {
           policy: 'unity-range-port-v1',
           seed,
-          maximum: spaces.length,
+          maximum,
           value: startSpaceIndex,
         },
         campaign: {
@@ -224,7 +164,7 @@ export function activateJourneyEpisode(
   if (parsed.pack.manifest.combat) state.combat = initialCombat(state);
   const receipt = {
     version: 'camp-departure-v2' as const,
-    episodeNumber: 3 as const,
+    episodeNumber: chapter,
     chainFingerprint,
     archivedEpisodeId: archived.scenario!.id,
     episodeId: id,
@@ -251,8 +191,8 @@ export function activateJourneyEpisode(
   round.id = cycleUUID({ scenario: id, round: 1 });
   state.physical!.version = 3;
   state.physical!.cycle = {
-    version: cap.version === 'source-camp-departure-A3-v2' ? 5 : 4,
-    ...(cap.version === 'source-camp-departure-A3-v2' && fronts.interactionLook
+    version: modern ? 5 : 4,
+    ...(modern && fronts.interactionLook
       ? { interactionLookRules: fronts.interactionLook.version }
       : {}),
     seed: {

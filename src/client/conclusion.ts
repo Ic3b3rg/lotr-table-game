@@ -131,12 +131,16 @@ export function createConclusion(sync: () => Promise<void>, reader: CardReader) 
       rewards.append(list);
       if (c.bonusLore)
         rewards.append(
-          sourceText(sc!.mainMission?.bonusText ?? sc!.pack.manifest.failure!.partyBonus.text),
+          sourceText(
+            (sc!.mainMission ?? sc!.patrol)?.bonusText ??
+              sc!.pack.manifest.failure!.partyBonus.text,
+          ),
         );
       const camp = element('#campaign-camp');
       camp.hidden = !['camp', 'camp-preparation'].includes(c.stage);
       if (camp.hidden) return;
-      const destination = sc!.mainMission?.destination ?? sc!.pack.manifest.failure!.next;
+      const destination =
+        (sc!.mainMission ?? sc!.patrol)?.destination ?? sc!.pack.manifest.failure!.next;
       element('#campaign-destination').replaceChildren(
         text('strong', 'Prossima destinazione: '),
         sourceText(destination.name),

@@ -50,7 +50,7 @@ export function createRounds(sync: () => Promise<void>) {
     );
     const cycle = !!current.physical?.cycle;
     const original = current.scenario?.pack.manifest.scope === 'original-encounter-v1';
-    const main = current.scenario?.mainMission;
+    const main = current.scenario?.mainMission ?? current.scenario?.patrol;
     const battlePhase = current.scenario?.battleRound ?? main;
     const sourcePhases =
       (original && !!current.scenario?.pack.manifest.rounds && !current.scenario.journeyStartup) ||

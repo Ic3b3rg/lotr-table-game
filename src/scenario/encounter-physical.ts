@@ -1,10 +1,12 @@
+import { definitionId } from '../shared/preparation';
+import { isFifthJourney } from './fifth-opening';
 import { investigation } from './fourth-opening';
 import type { State } from '../server/state';
 import { boonEnemyPositions } from '../server/physical-spatial';
 import type { ScenarioAction } from '../shared/scenario';
 import type { PhysicalProgram } from '../shared/physical';
 import type { SourceEffect } from './source-cursor';
-import { combatTestWindows } from '../combat/controller';
+import { combatArtifact, combatTestWindows } from '../combat/controller';
 import { PhysicalRandom } from '../physical-resolution/random';
 import { openPhysical } from '../physical-resolution/runtime';
 import { cycleUUID } from '../physical-resolution/cycle-request';
@@ -91,7 +93,17 @@ export function encounterProgram(state: State, action: ScenarioAction): Physical
     invariant(isSearch, 'Conseguenza senza owner ricerca.');
     children = [{ kind: 'search-recovery', hero, effect: action.recovery }];
   } else if (action.op === 'message' && action.inspiration)
-    children = [{ kind: 'inspiration', hero, amount: action.inspiration }];
+    children =
+      sc.pack.identity.adventureId === 5 &&
+      searchOwner?.state === 8 &&
+      sc.pack.manifest.prefabs.some(
+        (p) => p.source === searchOwner.prefab && p.encounterId === 100800,
+      )
+        ? [
+            { kind: 'inspiration', hero, amount: 1 },
+            { kind: 'inspiration', hero, amount: 1 },
+          ]
+        : [{ kind: 'inspiration', hero, amount: action.inspiration }];
   else if (action.op === 'message' && action.boon)
     children = [{ kind: 'source-boon', hero, boon: action.boon }];
   else {
@@ -233,19 +245,74 @@ export function openSourcePhysical(
 }
 // The threshold has no interacting hero. Freeze the target in the physical
 // child before requesting any input, including a possible Last Stand.
-function battleArrowProgram(state: State, effect: SourceEffect): PhysicalProgram {
+function thresholdProgram(
+  state: State,
+  effect: SourceEffect,
+  nearbyFear = false,
+  alarm = false,
+): PhysicalProgram {
   const p = state.physical!;
   const defeated = defeatedHeroes(state);
   const candidates = p.heroes.flatMap((h, n) => (defeated.includes(h.heroId) ? [] : [n]));
-  invariant(battlePhase(state) && candidates.length, 'Soglia senza eroi attivi.');
-  const rng = new PhysicalRandom(
-    digest({ stream: 'battle-arrow-v1', entropy: p.entropy, effect: effect.id }),
+  invariant(
+    (nearbyFear || alarm ? isFifthJourney(state) : battlePhase(state)) && candidates.length,
+    'Soglia senza eroi attivi.',
   );
-  return battleArrowProgramFor(state, candidates[rng.index(candidates.length)]!);
+  const rng = new PhysicalRandom(
+    digest({
+      stream: alarm ? 'journey-alarm-v1' : nearbyFear ? 'journey-fear-v1' : 'battle-arrow-v1',
+      entropy: p.entropy,
+      effect: effect.id,
+    }),
+  );
+  return battleArrowProgramFor(state, candidates[rng.index(candidates.length)]!, nearbyFear, alarm);
 }
 
-export function battleArrowProgramFor(state: State, hero: number): PhysicalProgram {
+export function battleArrowProgramFor(
+  state: State,
+  hero: number,
+  nearbyFear = false,
+  alarm = false,
+): PhysicalProgram {
   const p = state.physical!;
+  if (alarm) {
+    invariant(isFifthJourney(state), 'Allarme fuori dal quinto viaggio.');
+    const equipment = state.preparation!.heroes.find(
+      (h) => h.heroId === p.heroes[hero]!.heroId,
+    )!.itemCopies;
+    const items = combatArtifact(state).compiled.items;
+    const ranged = equipment.some((copy) =>
+      items.some((item) => item.id === definitionId(copy) && item.ranged && item.stat !== null),
+    );
+    return {
+      profile: 'source-fronts-v1',
+      ...liveGroupRules(state),
+      combat: combatTestWindows(state),
+      initialCredits: p.heroes.map(() => 0),
+      limits: p.heroes.map(() => ({ kind: 'requires-capability', capability: 'source-derived' })),
+      darknessHeroes: sourceDarknessHeroes(state),
+      children: [{ kind: 'test', hero, stat: 'agility', target: ranged ? 2 : 3 }],
+    };
+  }
+  const heroes = [hero];
+  if (nearbyFear) {
+    invariant(isFifthJourney(state), 'Paura fuori dal quinto viaggio.');
+    const defeated = defeatedHeroes(state);
+    const j = state.journey!;
+    const space = (id: string) => j.heroes.find((h) => h.heroId === id)!.spaceId;
+    const origin = space(p.heroes[hero]!.heroId);
+    p.heroes.forEach((h, n) => {
+      if (n === hero || defeated.includes(h.heroId)) return;
+      const at = space(h.heroId);
+      if (
+        origin === at ||
+        j.definition.connections.some(
+          ([a, b]) => (a === origin && b === at) || (b === origin && a === at),
+        )
+      )
+        heroes.push(n);
+    });
+  }
   return {
     profile: 'source-fronts-v1',
     ...liveGroupRules(state),
@@ -257,10 +324,10 @@ export function battleArrowProgramFor(state: State, hero: number): PhysicalProgr
       {
         kind: 'group-suffer',
         hero,
-        heroes: [hero],
-        family: 'damage',
-        amount: 2,
-        negate: 'agility',
+        heroes,
+        family: nearbyFear ? 'fear' : 'damage',
+        amount: nearbyFear ? 1 : 2,
+        negate: nearbyFear ? 'unpreventable' : 'agility',
         face: 'faceup',
       },
     ],
@@ -268,8 +335,8 @@ export function battleArrowProgramFor(state: State, hero: number): PhysicalProgr
 }
 export function beginEncounterPhysical(state: State, effect: SourceEffect, action: ScenarioAction) {
   const program =
-    action.op === 'message' && action.battleArrow
-      ? battleArrowProgram(state, effect)
+    action.op === 'message' && (action.battleArrow || action.journeyFear || action.journeyAlarm)
+      ? thresholdProgram(state, effect, action.journeyFear, action.journeyAlarm)
       : encounterProgram(state, action);
   const parentId = openSourcePhysical(state, effect, action, program);
   if (

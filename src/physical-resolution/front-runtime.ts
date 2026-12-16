@@ -1313,7 +1313,7 @@ class FrontReplay {
     cards: { family: Family; amount: number }[],
     face: 'facedown' | 'faceup',
     path: string,
-    negate?: 'might' | 'wisdom' | 'agility' | 'spirit' | 'wit',
+    negate?: 'might' | 'wisdom' | 'agility' | 'spirit' | 'wit' | 'unpreventable',
     direct = false,
   ) {
     return this.frame(
@@ -1336,7 +1336,11 @@ class FrontReplay {
             this.directOutcome!.prevented[family] += n;
             this.returnBoon(hero, b.copyId, `${path}/before-test`, 'before-attacked-test');
           }
-        if (negate && (total(remaining) || (direct && this.p.boons))) {
+        if (
+          negate &&
+          negate !== 'unpreventable' &&
+          (total(remaining) || (direct && this.p.boons))
+        ) {
           const allowed = [negate];
           if (
             ['wisdom', 'spirit', 'wit'].includes(negate) &&
@@ -1383,7 +1387,7 @@ class FrontReplay {
         const used = new Set<string>();
         let window = 0,
           faceFear = face;
-        while (total(remaining)) {
+        while (negate !== 'unpreventable' && total(remaining)) {
           this.tick();
           const cannotDamage = this.cannotPreventDamage(hero);
           const offers = this.p.heroes

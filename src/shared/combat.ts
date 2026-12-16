@@ -189,9 +189,15 @@ const ShadowSourceSchema = z.discriminatedUnion('version', [
     }),
   }),
 ]);
+const ClosureFormat = z.enum([
+  'combat-closure-v1',
+  'combat-closure-A3-v1',
+  'combat-closure-A3-main-v1',
+  'combat-closure-A5-v1',
+]);
 export const CombatClosureSourceSchema = z
   .strictObject({
-    format: z.enum(['combat-closure-v1', 'combat-closure-A3-v1', 'combat-closure-A3-main-v1']),
+    format: ClosureFormat,
     evidenceHash: HashSchema,
     projectionFingerprint: HashSchema,
     deploymentFingerprint: HashSchema,
@@ -264,13 +270,15 @@ export const CombatClosureSourceSchema = z
         ? !s.shadow && !s.scriptedGroups
         : s.format === 'combat-closure-A3-main-v1'
           ? s.shadow?.version === 'source-shadow-activations-v1' && !s.scriptedGroups
-          : s.definitions.length <= 100,
+          : s.format === 'combat-closure-A5-v1'
+            ? s.shadow?.version === 'source-shadow-activations-v1' && s.scriptedGroups?.length === 1
+            : s.definitions.length <= 100,
     'Inventario o consumer diversi dal formato combattimento.',
   );
 export type CombatClosureSource = z.infer<typeof CombatClosureSourceSchema>;
 export const CombatClosureArtifactSchema = z
   .strictObject({
-    version: z.enum(['combat-closure-v1', 'combat-closure-A3-v1', 'combat-closure-A3-main-v1']),
+    version: ClosureFormat,
     source: CombatClosureSourceSchema,
     compiled: z.unknown(),
     fingerprint: HashSchema,

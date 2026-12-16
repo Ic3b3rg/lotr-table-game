@@ -1,3 +1,4 @@
+import { scepterInventory } from './fifth-scepters';
 import type { State } from '../server/state';
 import { scenarioView, type ScenarioView, type ScenarioRequest } from '../shared/scenario';
 import { scenarioMapView } from '../shared/scenario-map';
@@ -41,8 +42,8 @@ export function journeyMainPhysicalView(
 /** Current instructions and visible geometry only. Frozen programs stay private. */
 export function journeyMainView(state: State, actorPlayerId: string | null) {
   const main = journeyMain(state);
-  if (!main) return undefined;
-  const { sc, cap, data } = main;
+  const sc = state.scenario;
+  if (!sc || (!main && sc.pack.identity.adventureId !== 5)) return undefined;
   // Opening Scouts precede the placement of heroes. Privacy starts at departure.
   const map = state.journey ? scenarioMapView(state) : null;
   invariant(!state.journey || map, 'Mappa principale assente.');
@@ -145,6 +146,7 @@ export function journeyMainView(state: State, actorPlayerId: string | null) {
   const visibleSpaces = new Set(map?.definition.spaces.map((s) => s.id));
   clean.spaceBindings = clean.spaceBindings.filter((s) => visibleSpaces.has(s.id));
   delete clean.journeyMain;
+  delete clean.scepters;
   delete clean.rounds;
   delete clean.explorations;
   delete clean.explorationMarkers;
@@ -190,10 +192,67 @@ export function journeyMainView(state: State, actorPlayerId: string | null) {
       processing: 0,
     };
   }
+  const journey =
+    state.journey && map?.definition.spaces.length
+      ? { ...state.journey, definition: map.definition }
+      : null;
+  const display = {
+    entries,
+    unexplored: map?.unexplored ?? [],
+    groups: map?.groups.map((g) => ({ groupId: g.id, name: g.name, bonuses: g.bonuses })) ?? [],
+    markers:
+      map?.markers.flatMap((m) =>
+        m.kind === 'enemy' || m.kind === 'exploration' ? [{ ...m, kind: m.kind }] : [],
+      ) ?? [],
+  };
+
   const rounds = sc.pack.manifest.rounds!;
   const frame = sc.rounds?.frames.find((f) => f.id === sc.rounds!.active);
-  const test = sc.play?.tests.at(-1);
   const confirmation = explorationConfirmation(sc)!;
+  const status = {
+    exploration: {
+      text: confirmation.text,
+      label: confirmation.label,
+      cancelLabel: confirmation.cancelLabel,
+    },
+
+    round: Number(sc.globals[rounds.bindings.round]),
+    threat: Number(sc.globals[rounds.bindings.threat]),
+
+    stage: frame?.stage ?? null,
+    threshold: frame?.threshold
+      ? (sc.threats.find((t) => t.source === frame.threshold)?.threshold ?? null)
+      : null,
+    darkness: sc.globals[rounds.bindings.darkness] === true,
+    exploring: !!sc.explorations?.active,
+    change: frame?.threat
+      ? {
+          before: frame.threat.before,
+          after: frame.threat.after,
+          delta: frame.threat.delta,
+          heroes: frame.threat.heroes * 2,
+          tokens: frame.threat.tokens.length,
+          tiles: frame.threat.tiles.length,
+        }
+      : null,
+  };
+  if (!main) {
+    const scenario: ScenarioView = {
+      ...scenarioView(clean)!,
+      patrol: {
+        ...display,
+        ...status,
+        limit: 90,
+        holders: scepterInventory(sc.scepters!),
+        destination: sc.conclusion ? sc.pack.manifest.failure!.next : null,
+        bonusText: sc.conclusion?.bonusLore ? sc.pack.manifest.failure!.partyBonus.text : null,
+      },
+    };
+    return { scenario, journey };
+  }
+  const { cap, data } = main;
+  const test = sc.play?.tests.at(-1);
+
   const view: ScenarioView = {
     ...scenarioView(clean)!,
     campContinuation: !!sc.pack.manifest.campDeparture,
@@ -201,49 +260,15 @@ export function journeyMainView(state: State, actorPlayerId: string | null) {
       remaining: Number(sc.globals[cap.bindings.remaining]),
       found: sc.globals[cap.bindings.found] === true,
       tokens: structuredClone(data.tokens),
-      round: Number(sc.globals[rounds.bindings.round]),
-      threat: Number(sc.globals[rounds.bindings.threat]),
+      ...status,
       limit: 68,
-      stage: frame?.stage ?? null,
-      threshold: frame?.threshold
-        ? (sc.threats.find((t) => t.source === frame.threshold)?.threshold ?? null)
-        : null,
-      darkness: sc.globals[rounds.bindings.darkness] === true,
-      exploring: !!sc.explorations?.active,
-      change: frame?.threat
-        ? {
-            before: frame.threat.before,
-            after: frame.threat.after,
-            delta: frame.threat.delta,
-            heroes: frame.threat.heroes * 2,
-            tokens: frame.threat.tokens.length,
-            tiles: frame.threat.tiles.length,
-          }
-        : null,
       lastTest: test
         ? { heroId: test.heroId, stat: test.stat, successes: test.successes, total: test.total }
         : null,
-      entries,
-      exploration: {
-        text: confirmation.text,
-        label: confirmation.label,
-        cancelLabel: confirmation.cancelLabel,
-      },
-      unexplored: map?.unexplored ?? [],
-      groups: map?.groups.map((g) => ({ groupId: g.id, name: g.name, bonuses: g.bonuses })) ?? [],
-      markers:
-        map?.markers.flatMap((m) =>
-          m.kind === 'enemy' || m.kind === 'exploration' ? [{ ...m, kind: m.kind }] : [],
-        ) ?? [],
+      ...display,
       destination: sc.conclusion ? sc.pack.manifest.failure!.next : null,
       bonusText: sc.conclusion?.bonusLore ? sc.pack.manifest.failure!.partyBonus.text : null,
     },
   };
-  return {
-    scenario: view,
-    journey:
-      state.journey && map?.definition.spaces.length
-        ? { ...state.journey, definition: map.definition }
-        : null,
-  };
+  return { scenario: view, journey };
 }

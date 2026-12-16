@@ -63,6 +63,7 @@ export function attachFourthOpening(departure, alternative = 'amber') {
     });
   Object.assign(s, {
     version: 'source-camp-departure-A4-v1',
+    carryCamp: true,
     ...(combat?.testTerrain ? { testTerrain: combat.testTerrain } : {}),
     story: {
       guests: [4, 6, 7].map((n) => ({
