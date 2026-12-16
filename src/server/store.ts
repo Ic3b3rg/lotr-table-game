@@ -40,8 +40,8 @@ export function dataDirectory() {
 export class Store {
   private readonly db: DatabaseSync;
   private validatedRead: {
-    data: string;
-    commands: string;
+    version: number;
+    writes: number;
     state: State;
     sessions?: Map<string | null, string>;
   } | null = null;
@@ -135,6 +135,7 @@ export class Store {
       this.db.prepare('UPDATE session SET data = ? WHERE id = 1').run(JSON.stringify(migrated));
       this.db.exec('COMMIT');
     } catch (error) {
+      this.validatedRead = null;
       if (this.db.isTransaction) this.db.exec('ROLLBACK');
       throw error;
     }
@@ -169,6 +170,17 @@ export class Store {
   }
 
   private validated(): NonNullable<Store['validatedRead']> {
+    // A phone refresh must not copy several adventures from SQLite. Compare
+    // external commits and our own writes on this same connection, including
+    // receipt-only changes. Never keep a snapshot from a rolled-back transaction.
+    const stamp = this.db
+      .prepare('SELECT data_version, total_changes() AS writes FROM pragma_data_version')
+      .get();
+    if (typeof stamp?.data_version !== 'number' || typeof stamp.writes !== 'number')
+      throw new Error('Versione del salvataggio non disponibile');
+    const { data_version: version, writes } = stamp;
+    if (this.validatedRead?.version === version && this.validatedRead.writes === writes)
+      return this.validatedRead;
     const row = this.db.prepare('SELECT data FROM session WHERE id = 1').get();
     if (typeof row?.data !== 'string') throw new Error('Salvataggio non disponibile');
     const rows = this.db
@@ -176,12 +188,6 @@ export class Store {
         'SELECT player_id,request_id,fingerprint,result FROM commands ORDER BY player_id,request_id',
       )
       .all();
-    const commandData = JSON.stringify(rows);
-    // Reuse proof only for byte-identical persisted state AND receipts. Every
-    // write (including another SQLite connection) invalidates it; callers own
-    // a clone, so an uncommitted mutation cannot change the validated value.
-    if (this.validatedRead?.data === row.data && this.validatedRead.commands === commandData)
-      return this.validatedRead;
     const state = StateSchema.parse(JSON.parse(row.data));
     if (state.mapGeneration || state.episodes) {
       const commands = rows.map((row) => {
@@ -211,7 +217,7 @@ export class Store {
       const problem = journeyBudgetProblem(state, receipts);
       if (problem) throw new Error(problem);
     }
-    return (this.validatedRead = { data: row.data, commands: commandData, state });
+    return (this.validatedRead = { version, writes, state });
   }
 
   update<T>(change: (state: State) => T): T {
@@ -223,6 +229,7 @@ export class Store {
       this.db.exec('COMMIT');
       return result;
     } catch (error) {
+      this.validatedRead = null;
       if (this.db.isTransaction) this.db.exec('ROLLBACK');
       throw error;
     }
@@ -262,6 +269,7 @@ export class Store {
       this.db.exec('COMMIT');
       return result;
     } catch (error) {
+      this.validatedRead = null;
       if (this.db.isTransaction) this.db.exec('ROLLBACK');
       throw error;
     }
@@ -297,6 +305,7 @@ export class Store {
         );
       this.db.exec('COMMIT');
     } catch (error) {
+      this.validatedRead = null;
       if (this.db.isTransaction) this.db.exec('ROLLBACK');
       throw error;
     }
@@ -396,6 +405,7 @@ export class Store {
       this.db.exec('COMMIT');
       return result;
     } catch (error) {
+      this.validatedRead = null;
       if (this.db.isTransaction) this.db.exec('ROLLBACK');
       throw error;
     }
