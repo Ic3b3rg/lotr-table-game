@@ -327,6 +327,18 @@ export function verifyDepartureStock(
     'I conteggi dei benefici non corrispondono alla riserva salvata.',
   );
 }
+// The physical supply is frozen at campaign creation. Later scenario
+// packs carry the next departure recipe but do not redeclare the supply.
+export function verifyCampStock(state: State, quantities: DepartureCapability['quantities']) {
+  const origin = state.episodes ? state.episodes[0]?.scenario : state.scenario;
+  invariant(origin, 'Origine della riserva dei benefici mancante.');
+  verifyDepartureStock(origin.pack, state.physical, quantities);
+  const local = state.scenario?.pack.manifest.boons;
+  invariant(
+    !local || local.fingerprint === origin.pack.manifest.boons?.fingerprint,
+    'La riserva corrente non corrisponde a quella di inizio campagna.',
+  );
+}
 function preflight(state: State, raw: unknown) {
   const c = state.scenario?.conclusion;
   invariant(
@@ -364,7 +376,7 @@ function preflight(state: State, raw: unknown) {
     c.nextAdventureId === s.target.id && c.campaign.next?.source === s.target.model,
     'Destinazione diversa dalla campagna.',
   );
-  verifyDepartureStock(sc.pack, state.physical, s.quantities);
+  verifyCampStock(state, s.quantities);
   invariant(
     c.campaign.preparation.heroes.every(
       (h) => h.confirmedRevision !== null && h.summaryHash === digest(h.recipe) && !h.recipe.gate,

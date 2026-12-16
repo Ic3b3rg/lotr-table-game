@@ -90,3 +90,26 @@ test('departure verifies the saved counts by kind and the exact physical program
   pack.manifest.boons.fingerprint = '0'.repeat(64);
   assert.throws(() => verify(source), /conteggi/);
 });
+
+test('the second camp uses verified campaign stock even though the battle has no boon declaration', async () => {
+  const { runtime } = await import('./camp-departure-runtime.mjs');
+  const f = example();
+  const physical = api.applyOwnerBoonCounts(f.raw, f.boonInput, f.receipt);
+  const origin = { manifest: { boons: { fingerprint: physical.boons.fingerprint } } };
+  const state = {
+    physical,
+    episodes: [{ scenario: { pack: origin } }],
+    scenario: { pack: { manifest: {} } },
+  };
+  const counts = { status: 'verified', values: [3, 5, 7] };
+  runtime.verifyCampStock(state, counts);
+  assert.throws(() => runtime.verifyCampStock(state, { ...counts, values: [5, 5, 5] }), /conteggi/);
+  const other = { fingerprint: '0'.repeat(64) };
+  state.scenario.pack.manifest.boons = other;
+  assert.throws(() => runtime.verifyCampStock(state, counts), /riserva corrente/);
+  delete state.scenario.pack.manifest.boons;
+  origin.manifest.boons = other;
+  assert.throws(() => runtime.verifyCampStock(state, counts), /conteggi/);
+  state.episodes = [];
+  assert.throws(() => runtime.verifyCampStock(state, counts), /Origine/);
+});
