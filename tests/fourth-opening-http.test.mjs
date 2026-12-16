@@ -17,6 +17,7 @@ import {
   drainPhase,
   cycleCommand,
 } from './adventure3-startup-helper.mjs';
+import { runtime } from './adventure3-startup-runtime.mjs';
 import { attachFourthOpening } from './fixtures/fourth-opening.mjs';
 
 test('third camp starts the fourth adventure and preserves three earlier outcomes after restore', async (t) => {
@@ -77,6 +78,18 @@ test('third camp starts the fourth adventure and preserves three earlier outcome
   assert.ok(ready.preparation.heroes.every((h) => h.inspiration >= 1));
   // Branch a synthetic checkpoint to exercise both outcomes, with the same draw and owners.
   const start = await readBackup(r.host);
+  // Warm the archived receipt check and then invalidate it without changing the current turn.
+  const { state, commands } = start.payload;
+  runtime.validateEpisodeReceipts(state, commands);
+  const old = state.episodes[1].physical.cycle.seed.departure.requestId;
+  assert.ok(commands.some((c) => c.requestId === old));
+  assert.throws(() =>
+    runtime.validateEpisodeReceipts(
+      state,
+      commands.filter((c) => c.requestId !== old),
+    ),
+  );
+  runtime.validateEpisodeReceipts(state, commands);
   const leads = ready.scenario.instances.filter((i) => i.kind === 'encounter');
   assert.equal(leads.length, 8);
   assert.ok(!JSON.stringify(ready).includes('Segreto 0'));
