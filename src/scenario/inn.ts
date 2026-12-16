@@ -136,6 +136,180 @@ function guestDefinition(cap: Inn, n: number, secret: string) {
   });
 }
 
+function keeperDefinition(cap: Inn, source: string, bonus: boolean) {
+  const k = cap.story.keeper;
+  const options = ['food', 'guests', 'room', ...(bonus ? ['flirt'] : [])];
+  const test = (stat: 'wit' | 'spirit', target: number, line: string): Step => ({
+    op: 'sourceTest',
+    stat,
+    target,
+    text: text(line),
+    passEvent: 'pass',
+    failEvent: 'fail',
+  });
+  return ScenarioDefinitionSchema.parse({
+    source,
+    initial: 1,
+    handlers: {},
+    variables: [
+      ...options.map((name) => ({ name, type: 'bool', value: true })),
+      { name: 'talk', type: 'int', value: 0 },
+    ],
+    states: [
+      step(1, [], { 'NODE CLICKED': 0 }),
+      step(
+        0,
+        [
+          {
+            op: 'choice',
+            text: text(k.prompt),
+            options: options.map((event, i) => ({
+              event,
+              label: text(k.options[i]!),
+              requirement: local(event),
+              cost: 'interact',
+            })),
+            cancel: null,
+          },
+        ],
+        { food: 4, guests: 14, room: 13, flirt: 8 },
+      ),
+      step(4, [disable('food'), message(k.food)], 2),
+      step(14, [disable('guests'), test('wit', 3, k.guests)], { pass: 6, fail: 7 }),
+      step(6, [message(k.guestsPass)], 2),
+      step(7, [increase(5), message(k.guestsFail)], 2),
+      step(13, [disable('room'), test('spirit', 1, k.room)], { pass: 3, fail: 12 }),
+      step(3, [message(k.roomPass)], 2),
+      step(12, [message(k.roomFail), increase(5)], 2),
+      ...(bonus
+        ? [
+            step(
+              8,
+              [
+                disable('flirt'),
+                message(k.flirt),
+                increase(-3),
+                { op: 'set', target: globalRef('innFriendly'), value: true },
+              ],
+              2,
+            ),
+          ]
+        : []),
+      step(2, [{ op: 'addInt', target: local('talk'), value: literal(1) }, { op: 'release' }], 19),
+      step(
+        19,
+        [{ op: 'branchBool', ref: globalRef('innFriendly'), trueEvent: 'yes', falseEvent: 'no' }],
+        { yes: 1, no: 15 },
+      ),
+      step(
+        15,
+        [
+          {
+            op: 'switchInt',
+            value: { kind: 'variable', ref: local('talk') },
+            cases: [{ equals: literal(2), event: 'friends' }],
+          },
+        ],
+        { friends: 16, FINISHED: 1 },
+      ),
+      step(
+        16,
+        [{ op: 'set', target: globalRef('innFriendly'), value: true }, message(k.friendly)],
+        2,
+      ),
+    ],
+  });
+}
+
+function searchDefinition(cap: Inn, source: string, n: number) {
+  const x = cap.story.searches[n]!,
+    k = cap.story.keeper,
+    opening = cap.instructions[0]!;
+  invariant(opening.op === 'investigation', 'Indagine assente.');
+  const select = (name: string, values: number[]): Step => ({
+    op: 'switchInt',
+    value: { kind: 'variable', ref: globalRef(name) },
+    cases: values.map((v) => ({ equals: literal(v), event: 'match' })),
+  });
+  const route = [2, 1, 2, 0][n]!;
+  const cat = n === 1,
+    books = n === 2;
+  const normal: Step[] = [
+    ...(books ? [{ op: 'lore' as const, amount: 1 }] : []),
+    message(x.normal),
+    ...(n === 3 ? [increase(-3)] : []),
+  ];
+  return ScenarioDefinitionSchema.parse({
+    source,
+    initial: 1,
+    handlers: {},
+    variables: [],
+    states: [
+      step(1, [], { 'NODE CLICKED': books ? 7 : 0 }),
+      ...(books
+        ? [
+            step(
+              7,
+              [
+                {
+                  op: 'branchBool',
+                  ref: globalRef('innFriendly'),
+                  trueEvent: 'yes',
+                  falseEvent: 'no',
+                },
+              ],
+              { yes: 0, no: 8 },
+            ),
+            step(8, [message(k.booksLocked)], 1),
+          ]
+        : []),
+      step(
+        0,
+        [
+          {
+            op: 'confirm',
+            text: text(x.prompt),
+            label: text(x.label),
+            cancelLabel: text('Annulla'),
+            confirmEvent: 'CONFIRM',
+            cancelEvent: 'CANCEL',
+          },
+        ],
+        { CONFIRM: cat ? 10 : 5, CANCEL: 1 },
+      ),
+      ...(cat
+        ? [
+            step(
+              10,
+              [
+                {
+                  op: 'sourceTest',
+                  text: text(k.catTest),
+                  stat: 'wit',
+                  target: 2,
+                  passEvent: 'pass',
+                  failEvent: 'fail',
+                },
+              ],
+              { pass: 5, fail: 11 },
+            ),
+            step(11, [message(k.catFail), { op: 'release' }], 1),
+          ]
+        : []),
+      step(5, [select(opening.informant, n === 0 ? [1, 4] : [3, 5])], { match: 6, FINISHED: 3 }),
+      step(6, [select(opening.route, [route])], { match: 2, FINISHED: 3 }),
+      step(3, normal, 4),
+      step(2, [message(x.clue)], 9),
+      step(
+        9,
+        [...(n === 0 ? [message(k.poison)] : []), { op: 'broadcast', event: 'B3_ELF_ESCAPE' }],
+        4,
+      ),
+      step(4, [{ op: 'hideNode' }, { op: 'release' }, { op: 'stop' }]),
+    ],
+  });
+}
+
 function fireDefinition(cap: Inn, source: string, heroes: number) {
   const x = cap.story.extinguish;
   return ScenarioDefinitionSchema.parse({
@@ -210,6 +384,14 @@ export function innPack(cap: Inn, base: ScenarioPack, archived: Scenario, heroes
     'Destinazione della compagnia assente.',
   );
   const guests = story.guests.map((_, n) => guestDefinition(cap, n, o.informant));
+  const leads = cap.instructions.filter((i) => i.op === 'lead');
+  const previousWin = cap.instructions.find((i) => i.op === 'previous-victory')!;
+  const bonus = archived.globals[previousWin.binding] === true;
+  const searches = leads
+    .filter((l) => l.kind === 'search')
+    .map((l, n) => searchDefinition(cap, l.handler, n));
+  const keeper = keeperDefinition(cap, leads[1]!.handler, bonus);
+  const visitors = [...guests, keeper, ...searches];
   const fires = story.fires.map((f) => fireDefinition(cap, f.handler, heroes));
   const principal = ScenarioDefinitionSchema.parse({
     source: cap.target.principal,
@@ -253,7 +435,7 @@ export function innPack(cap: Inn, base: ScenarioPack, archived: Scenario, heroes
       step(22, [{ op: 'stop' }]),
     ],
   });
-  const prefabs = guests.map((d) => {
+  const prefabs = visitors.map((d) => {
     const lead = cap.instructions.find((i) => i.op === 'lead' && i.handler === d.source);
     invariant(lead?.op === 'lead', 'Ospite senza segnalino.');
     return {
@@ -261,11 +443,11 @@ export function innPack(cap: Inn, base: ScenarioPack, archived: Scenario, heroes
       nodeSource: lead.node,
       modelSource: cap.target.model,
       encounterId: 0,
-      nodeType: 'person',
+      nodeType: lead.kind as ScenarioPack['manifest']['prefabs'][number]['nodeType'],
       fsmSource: d.source,
       initializationHash: digest(lead),
       closureHash: digest(d),
-      inspection: text(lead.text),
+      inspection: text(d === searches[2] ? story.keeper.booksLocked : lead.text),
       capabilities: ['investigation'],
     };
   });
@@ -288,12 +470,13 @@ export function innPack(cap: Inn, base: ScenarioPack, archived: Scenario, heroes
     ...base,
     globals: [
       { name: story.won, type: 'bool', value: false },
+      { name: 'innFriendly', type: 'bool', value: false },
       { name: 'innFires', type: 'int', value: 0 },
       { name: 'innRound', type: 'int', value: 1 },
       { name: 'innDark', type: 'bool', value: false },
       { name: 'innDarkOverride', type: 'string', value: '' },
     ],
-    definitions: [principal, ...guests, ...fires],
+    definitions: [principal, ...visitors, ...fires],
     manifest: {
       ...base.manifest,
       combat: archived.pack.manifest.combat,
@@ -369,7 +552,7 @@ export function startBrawl(state: State) {
   const sc = state.scenario!,
     cap = sc.pack.manifest.battleStartup;
   invariant(
-    cap?.version === 'source-camp-departure-A4-v1' && sc.battle && !sc.enemies?.attempts.length,
+    cap?.version === 'source-camp-departure-A4-v1' && sc.battle && sc.battle.placements.length > 0,
     'Rissa non disponibile.',
   );
   const board = verifiedBattleBoard(cap),

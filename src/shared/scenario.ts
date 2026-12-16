@@ -1594,9 +1594,23 @@ export function scenarioView(sc: Scenario | null): ScenarioView | null {
         guest.reply = guest.pass = guest.fail = '—';
         guest.statements = ['—', '—', '—'];
       }
+      for (const clue of inn.story.searches) clue.normal = clue.clue = '—';
+      const k = inn.story.keeper;
+      k.guestsPass =
+        k.guestsFail =
+        k.roomPass =
+        k.roomFail =
+        k.food =
+        k.flirt =
+        k.friendly =
+        k.poison =
+          '—';
       inn.story.victory = ['—', '—'];
       inn.story.mistaken = inn.story.partial = inn.story.defeat = '—';
-      for (const d of publicPack.definitions) d.states = d.states.filter((s) => s.index <= 1);
+      for (const d of publicPack.definitions)
+        d.states = d.states.filter(
+          (s) => s.index <= 1 || (s.index === 7 && s.actions[0]?.op === 'branchBool'),
+        );
     }
     const clue = publicPack.manifest.battleStartup!.instructions.find(
       (i) => i.op === 'previous-victory',

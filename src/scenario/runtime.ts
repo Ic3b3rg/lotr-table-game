@@ -1020,9 +1020,7 @@ function execute(
     case 'hideNode':
       i.visible = false;
       if (investigation(state) && sc.battle) {
-        sc.battle.placements = sc.battle.placements.filter(
-          (p) => p.kind !== 'threat' || p.anchor !== i.id,
-        );
+        sc.battle.placements = sc.battle.placements.filter((p) => p.anchor !== i.id);
         invariant(
           sc.battle.placements.filter((p) => p.kind === 'threat').length === sc.globals.innFires,
           'Numero degli incendi incoerente.',

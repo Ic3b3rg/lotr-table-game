@@ -221,6 +221,7 @@ const guest = z.strictObject({
   fail: line,
   statements: z.tuple([line, line, line]),
 });
+const searchClue = z.strictObject({ prompt: line, label: line, normal: line, clue: line });
 const investigationStory = z.strictObject({
   guests: z.tuple([guest, guest, guest]),
   others: line,
@@ -231,6 +232,24 @@ const investigationStory = z.strictObject({
   mistaken: line,
   danger: line,
   fire: line,
+  searches: z.tuple([searchClue, searchClue, searchClue, searchClue]),
+  keeper: z.strictObject({
+    prompt: line,
+    options: z.tuple([line, line, line, line]),
+    food: line,
+    flirt: line,
+    friendly: line,
+    guests: line,
+    guestsPass: line,
+    guestsFail: line,
+    room: line,
+    roomPass: line,
+    roomFail: line,
+    catTest: line,
+    catFail: line,
+    booksLocked: line,
+    poison: line,
+  }),
   fires: z.array(z.strictObject({ anchor, node: SourceSchema, handler: SourceSchema })).length(5),
   extinguish: z.strictObject({ prompt: line, label: line, test: line, pass: line, fail: line }),
   objective: line,

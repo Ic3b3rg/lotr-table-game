@@ -77,7 +77,10 @@ test('third camp starts the fourth adventure and preserves three earlier outcome
   assert.ok(ready.preparation.heroes.every((h) => h.inspiration >= 1));
   // Branch a synthetic checkpoint to exercise both outcomes, with the same draw and owners.
   const start = await readBackup(r.host);
-  const visitors = ready.scenario.instances.filter((i) => i.kind === 'encounter');
+  const leads = ready.scenario.instances.filter((i) => i.kind === 'encounter');
+  assert.equal(leads.length, 8);
+  assert.ok(!JSON.stringify(ready).includes('Segreto 0'));
+  const visitors = leads.filter((i) => inn.story.guests.some((g) => g.handler === i.definition));
   assert.equal(visitors.length, 3);
   const guilty = 2 - Math.floor(start.payload.state.scenario.globals.secretA / 2);
   const heroId = ready.preparation.heroes.find(
