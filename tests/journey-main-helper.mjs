@@ -313,9 +313,13 @@ export async function mainMission(r, { outcome = 'victory', onBoundary = async (
     }
     const heroId = s.preparation.heroes.find((h) => h.playerId === actor.body.player.id).heroId;
     if (s.round.heroes.find((h) => h.heroId === heroId).turnEnded) {
-      // Preserve the opening route through the first attack, Shadow and
-      // exploration. Bring in the other two heroes once that area is open.
-      await mainRound(r, (at) => onBoundary('before-shadow', at), attacked && explored);
+      // Exercise a real Shadow first. Companions can defend the party while
+      // the leader assists the ranger, before the next tile is explored.
+      await mainRound(
+        r,
+        (at) => onBoundary('before-shadow', at),
+        attacked && (explored || s.round.number > 1),
+      );
       await onBoundary('after-round', await readSession(r.host));
       continue;
     }

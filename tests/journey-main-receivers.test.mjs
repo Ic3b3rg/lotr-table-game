@@ -10,7 +10,7 @@ import { buildSync } from 'esbuild';
 const code = buildSync({
   stdin: {
     contents:
-      "export {startPhaseEvent,interactScenario} from './src/scenario/runtime';export {explorationProblem} from './src/shared/exploration'",
+      "export {physicalRequestData} from './src/scenario/physical';export {startPhaseEvent,interactScenario} from './src/scenario/runtime';export {explorationProblem} from './src/shared/exploration'",
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -18,7 +18,7 @@ const code = buildSync({
   platform: 'node',
   format: 'esm',
 }).outputFiles[0].contents;
-const { startPhaseEvent, explorationProblem, interactScenario } = await import(
+const { startPhaseEvent, explorationProblem, interactScenario, physicalRequestData } = await import(
   'data:text/javascript;base64,' + Buffer.from(code).toString('base64')
 );
 
@@ -241,4 +241,46 @@ test('a direct command cannot turn inspection into a paid ranger visit', async (
     /non offre azioni/,
   );
   assert.deepEqual(state, before);
+});
+
+test('the private look on a committed ranger choice retains its exact interaction parent', async () => {
+  const cap = (await mainAuthority()).continuation;
+  const pack = runtime.validateJourneyDepartureSource(cap).startup.pack;
+  const definition = pack.manifest.journeyMain.owners[0].definition;
+  const visit = pack.definitions
+    .find((d) => d.source === definition)
+    .states.find((s) => s.actions.some((a) => a.op === 'choice'));
+  const action = visit.actions.find((a) => a.op === 'choice');
+  const effect = { instanceId: 'ranger', state: visit.index, entry: 2, action: action.index };
+  const actor = {
+    id: 'attempt',
+    instanceId: 'ranger',
+    heroId: 'hero',
+    playerId: 'owner',
+    entryChoice: { state: visit.index, action: action.index, event: action.options[0].event },
+  };
+  const state = {
+    schemaVersion: 37,
+    scenario: {
+      pack,
+      journeyMain: {},
+      instances: [{ id: 'ranger', definition, entry: 2, completed: [] }],
+      play: { attempts: [actor], active: 'attempt' },
+    },
+  };
+  const child = {
+    kind: 'decision',
+    purpose: 'interaction-look',
+    actorHeroId: 'hero',
+    actorPlayerId: 'owner',
+    runId: 'look',
+  };
+  const request = () => physicalRequestData(state, effect, child);
+  assert.equal(request().physical.parentId, 'look');
+  assert.equal(request().actorPlayerId, 'owner');
+  actor.entryChoice.state++;
+  assert.throws(request, /senza programma fonte/);
+  actor.entryChoice.state--;
+  actor.instanceId = 'other';
+  assert.throws(request, /senza programma fonte/);
 });
