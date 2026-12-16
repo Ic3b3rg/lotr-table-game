@@ -10,16 +10,13 @@ Con i materiali personali installati, l’host può avviare un tavolo nuovo sull
 
 Il repository non distribuisce i materiali della scatola. Il pacchetto personale esteso permette di giocare la battaglia della seconda avventura e raggiungere il secondo campo. Su quel tavolo la terza avventura non è ancora disponibile. Le partite precedenti conservano le capacità del pacchetto con cui sono iniziate. [Criteri di accettazione](https://github.com/Ic3b3rg/lotr-table-game/issues/33).
 
-## Tavolo per giocare con la scatola e l’app ufficiale
+## Giocare con PC e telefoni
 
-Dopo aver installato le dipendenze con `npm ci --ignore-scripts`, avviare con
-`npm run start:table` e aprire
-[la vista principale sul PC](http://127.0.0.1:4318/). Gli amici entrano dai
-telefoni con il QR. Il tavolo condivide turni, round, minaccia e note, salva i
-contatori dei giocatori e registra l’esito della partita. L’app ufficiale e la
-scatola gestiscono l’avventura.
+Per giocare bastano il PC e un telefono per giocatore sulla stessa rete privata. Il PC gestisce mappa, mazzi, prove, nemici, esiti e salvataggi. Anche le decisioni comuni si confermano dal telefono. Non occorrono componenti da tavolo o altre applicazioni.
 
-[Guida al tavolo, ai telefoni e alla ripresa](docs/development/physical-table-companion.md).
+Con il pacchetto digitale personale già installato, aprire **Avvia tavolo.command** su Mac o **Avvia tavolo.cmd** su Windows. In alternativa eseguire `npm run start:table`. Aprire sul PC l’indirizzo stampato nel terminale. Con la campagna per tre è [il tavolo sulla porta 4341](http://127.0.0.1:4341/). Ciascun giocatore inquadra il QR e sceglie il proprio eroe.
+
+Il comando cerca la campagna privata in `.scratch/campaign-table` e usa il salvataggio nella relativa cartella `partita`. Se si indica esplicitamente una cartella dati o un percorso dei contenuti tramite le variabili `LOTR_*`, usa la configurazione indicata. Senza campagna installata si apre il tavolo standard.
 
 ## Preparazione iniziale
 
@@ -32,13 +29,13 @@ npm run build
 
 Questa preparazione richiede Internet per scaricare le dipendenze. Ripeterla dopo un aggiornamento del codice; il funzionamento del tavolo già preparato è locale.
 
-## Aprire il tavolo
+## Aprire il tavolo standard con la configurazione manuale
 
 ```sh
 npm start
 ```
 
-In alternativa usare **Avvia tavolo.command** su Mac o **Avvia tavolo.cmd** su Windows. Aprire sul PC [il tavolo](http://127.0.0.1:4317), collegare i telefoni alla stessa Wi-Fi e scansionare il QR con la fotocamera del telefono. La vista condivisa non occupa un posto; per partecipare dal PC usare il relativo collegamento.
+Aprire sul PC [il tavolo](http://127.0.0.1:4317), collegare i telefoni alla stessa Wi-Fi e scansionare il QR con la fotocamera del telefono. La vista condivisa non occupa un posto; per partecipare dal PC usare il relativo collegamento.
 
 Tenere aperto il processo host; Ctrl+C lo arresta. Nessun download, login o connessione Internet serve durante l'uso. La prima autorizzazione del firewall deve consentire l'accesso sulla rete locale.
 

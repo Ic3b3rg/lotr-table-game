@@ -1,14 +1,13 @@
-# Tavolo della compagnia
+# Segnapunti separato · archivio tecnico
 
-È una sessione locale da usare insieme alla scatola e all’app ufficiale. L’app
-ufficiale indica cosa succede nell’avventura e la compagnia usa carte, tessere,
-miniature e segnalini della scatola. Il PC mostra un riepilogo condiviso e i
-telefoni aggiornano le schede. Si registrano a mano i dati utili al gruppo.
+Per la campagna digitale usare [il tavolo con PC e telefoni](../../README.md#giocare-con-pc-e-telefoni). Il comando `npm run start:table` avvia il gioco digitale.
 
-## Avvio
+Il prototipo descritto di seguito gestiva un registro separato. I suoi dati non sono salvataggi della campagna. Le istruzioni successive si riferiscono esclusivamente al prototipo storico.
+
+## Avvio storico
 
 Dopo aver installato Node e le dipendenze come indicato nel README, avviare il
-tavolo con `npm run start:table`. Il comando compila il tavolo e stampa
+tavolo con `node scripts/build-table.mjs && node dist/companion.mjs`. Il comando compila il tavolo e stampa
 l’indirizzo senza aprire il browser. Sul PC che esegue il comando, aprire **http://127.0.0.1:4318/**. Se si usa un indirizzo
 Wi-Fi sullo stesso PC, si vede la stessa postazione dei telefoni. I comandi per
 governare il tavolo sono disponibili dall’indirizzo locale stampato nel terminale.
